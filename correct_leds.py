@@ -4,21 +4,20 @@ correct_leds.py
 Detects and corrects outlier LED coordinates in a JSON file produced by
 triangulate_leds.py.
 
-Outlier detection: for each LED, computes the mean distance to its K nearest
-neighbours. If that distance exceeds (global_median + threshold * global_MAD)
-it is flagged as an outlier.
+Outlier detection: for each LED (except the first and last), checks the
+distance to its previous and next neighbours in strand order. If either
+distance exceeds --max_distance, the LED is flagged as an outlier.
 
-Correction: outlier coordinates are replaced by a weighted average of their
-K nearest *non-outlier* neighbours, with weights = 1 / distance.  The process
+Correction: outlier coordinates are replaced by the simple average of
+their immediate previous and next neighbours in strand order. The process
 runs iteratively (up to --max_passes) until no new outliers are found.
 
 Usage:
     python correct_leds.py --input coords.json --output corrected.json
 
 Optional flags:
-    --k               Number of neighbours to consider (default: 6)
-    --threshold       Outlier sensitivity in MAD units (default: 3.5)
-                      Lower = more aggressive, higher = more lenient.
+    --max_distance    Max allowed distance (in same units as coords) between
+                      adjacent LEDs in strand order (default: 7)
     --max_passes      Maximum correction iterations (default: 5)
     --dry_run         Report outliers but do not write corrected output
     --debug           Print per-LED distance statistics
@@ -33,7 +32,7 @@ import numpy as np
 
 
 # ---------------------------------------------------------------------------
-# Neighbour distance helpers
+# Coordinate helpers
 # ---------------------------------------------------------------------------
 
 def coords_array(leds: list[dict]) -> np.ndarray:
@@ -41,93 +40,53 @@ def coords_array(leds: list[dict]) -> np.ndarray:
     return np.array([[led["x"], led["y"], led["z"]] for led in leds], dtype=np.float64)
 
 
-def mean_knn_distances(pts: np.ndarray, k: int) -> np.ndarray:
-    """
-    For each point compute the mean Euclidean distance to its K nearest
-    neighbours (excluding itself).  Returns a 1-D array of length N.
-    """
-    n = len(pts)
-    k = min(k, n - 1)
-    dists = np.zeros(n, dtype=np.float64)
-    for i in range(n):
-        diff = pts - pts[i]                          # (N, 3)
-        d = np.sqrt((diff ** 2).sum(axis=1))         # (N,)
-        d[i] = np.inf                                # exclude self
-        nearest = np.sort(d)[:k]
-        dists[i] = nearest.mean()
-    return dists
-
-
-def mad(x: np.ndarray) -> float:
-    """Median Absolute Deviation."""
-    return float(np.median(np.abs(x - np.median(x))))
-
-
 # ---------------------------------------------------------------------------
-# Outlier detection
+# Outlier detection  (sequential — mirrors coordinate_correction.py)
 # ---------------------------------------------------------------------------
 
-def detect_outliers(pts: np.ndarray, k: int, threshold: float,
+def detect_outliers(pts: np.ndarray, max_distance: float,
                     debug: bool = False) -> np.ndarray:
     """
     Return a boolean mask (length N) — True where the LED is an outlier.
 
-    An LED is an outlier when its mean-KNN-distance exceeds:
-        median(distances) + threshold * MAD(distances)
+    An LED at index i is an outlier when its distance to the previous LED
+    (i-1) OR to the next LED (i+1) exceeds max_distance.
+    The first and last LEDs are never flagged.
     """
-    dists = mean_knn_distances(pts, k)
-    med = float(np.median(dists))
-    m = mad(dists)
-    cutoff = med + threshold * m
+    n = len(pts)
+    outlier_mask = np.zeros(n, dtype=bool)
 
-    if debug:
-        print(f"  KNN distances — median: {med:.1f}  MAD: {m:.1f}  cutoff: {cutoff:.1f}")
-        for i, d in enumerate(dists):
-            flag = " ← OUTLIER" if d > cutoff else ""
-            print(f"    LED index {i:4d}: mean-KNN-dist = {d:8.2f}{flag}")
+    for i in range(1, n - 1):
+        d_prev = np.linalg.norm(pts[i] - pts[i - 1])
+        d_next = np.linalg.norm(pts[i] - pts[i + 1])
+        is_outlier = d_prev > max_distance or d_next > max_distance
+        outlier_mask[i] = is_outlier
 
-    return dists > cutoff
+        if debug:
+            flag = " ← OUTLIER" if is_outlier else ""
+            print(f"    LED index {i:4d}: d_prev={d_prev:7.2f}  d_next={d_next:7.2f}{flag}")
+
+    return outlier_mask
 
 
 # ---------------------------------------------------------------------------
-# Interpolation / correction
+# Correction  (sequential average — mirrors coordinate_correction.py)
 # ---------------------------------------------------------------------------
 
-def interpolate_outliers(leds: list[dict], outlier_mask: np.ndarray,
-                         pts: np.ndarray, k: int) -> list[dict]:
+def correct_outliers(leds: list[dict], outlier_mask: np.ndarray,
+                     pts: np.ndarray) -> list[dict]:
     """
-    Replace each outlier's coordinates with a distance-weighted average of
-    its K nearest *non-outlier* neighbours.
+    Replace each outlier's coordinates with the simple average of its
+    immediate prev/next neighbours in strand order.
 
     Returns a new list of LED dicts (originals are not mutated).
+    Note: uses the *original* pts for all replacements within a pass so
+    that corrections don't cascade within a single pass.
     """
-    good_idx = np.where(~outlier_mask)[0]
-    if len(good_idx) == 0:
-        print("  [warn] No good LEDs to interpolate from — skipping correction.")
-        return leds
-
     corrected = [dict(led) for led in leds]  # shallow copies
 
     for i in np.where(outlier_mask)[0]:
-        good_pts = pts[good_idx]                         # (M, 3)
-        diff = good_pts - pts[i]
-        d = np.sqrt((diff ** 2).sum(axis=1))             # (M,)
-
-        # Pick K nearest good neighbours
-        kk = min(k, len(good_idx))
-        nn_order = np.argsort(d)[:kk]
-        nn_dists = d[nn_order]
-        nn_idx = good_idx[nn_order]
-
-        # Avoid division by zero if an outlier sits exactly on a good point
-        if nn_dists[0] == 0:
-            weights = np.zeros(kk)
-            weights[0] = 1.0
-        else:
-            weights = 1.0 / np.maximum(nn_dists, 1e-9)
-        weights /= weights.sum()
-
-        interp = (pts[nn_idx] * weights[:, None]).sum(axis=0)
+        interp = (pts[i - 1] + pts[i + 1]) / 2.0
         corrected[i]["x"] = int(round(float(interp[0])))
         corrected[i]["y"] = int(round(float(interp[1])))
         corrected[i]["z"] = int(round(float(interp[2])))
@@ -152,18 +111,18 @@ def run(args: argparse.Namespace) -> None:
         data = json.load(f)
 
     leds: list[dict] = data.get("leds", [])
-    if len(leds) < 4:
-        print(f"Error: need at least 4 LEDs, found {len(leds)}.")
+    if len(leds) < 3:
+        print(f"Error: need at least 3 LEDs, found {len(leds)}.")
         sys.exit(1)
 
     print(f"Loaded {len(leds)} LEDs from {input_path}")
-    print(f"Settings: k={args.k}  threshold={args.threshold}  max_passes={args.max_passes}\n")
+    print(f"Settings: max_distance={args.max_distance}  max_passes={args.max_passes}\n")
 
     total_corrected: set[int] = set()
 
     for pass_num in range(1, args.max_passes + 1):
         pts = coords_array(leds)
-        outlier_mask = detect_outliers(pts, k=args.k, threshold=args.threshold,
+        outlier_mask = detect_outliers(pts, max_distance=args.max_distance,
                                        debug=args.debug)
         outlier_indices = np.where(outlier_mask)[0]
 
@@ -179,16 +138,16 @@ def run(args: argparse.Namespace) -> None:
             print("  (dry-run: no changes made)")
             break
 
-        leds = interpolate_outliers(leds, outlier_mask, pts, k=args.k)
+        leds = correct_outliers(leds, outlier_mask, pts)
         total_corrected.update(int(i) for i in outlier_indices)
     else:
         pts = coords_array(leds)
-        remaining = detect_outliers(pts, k=args.k, threshold=args.threshold)
+        remaining = detect_outliers(pts, max_distance=args.max_distance)
         if remaining.any():
             rem_ids = [leds[i].get("id", i) for i in np.where(remaining)[0]]
             print(f"\n[warn] {remaining.sum()} LED(s) still flagged after "
                   f"{args.max_passes} passes: {rem_ids}")
-            print("  Consider lowering --threshold or raising --max_passes.")
+            print("  Consider raising --max_distance or raising --max_passes.")
 
     print(f"\nTotal LEDs corrected: {len(total_corrected)}")
 
@@ -212,7 +171,7 @@ def run(args: argparse.Namespace) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Detect and correct outlier LED coordinates via KNN interpolation."
+        description="Detect and correct outlier LED coordinates via sequential-neighbour interpolation."
     )
     parser.add_argument(
         "--input", required=True,
@@ -223,14 +182,10 @@ def parse_args() -> argparse.Namespace:
         help="Output JSON file path (default: corrected.json)."
     )
     parser.add_argument(
-        "--k", type=int, default=6,
-        help="Number of nearest neighbours used for outlier detection and "
-             "interpolation (default: 6)."
-    )
-    parser.add_argument(
-        "--threshold", type=float, default=3.5,
-        help="Outlier cutoff in MAD units above the median KNN distance "
-             "(default: 3.5). Lower = stricter, higher = more lenient."
+        "--max_distance", type=float, default=7.0,
+        help="Maximum allowed distance between adjacent LEDs in strand order "
+             "(default: 7). LEDs exceeding this gap to either neighbour are "
+             "flagged as outliers."
     )
     parser.add_argument(
         "--max_passes", type=int, default=5,
@@ -243,7 +198,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--debug", action="store_true",
-        help="Print per-LED KNN distance statistics."
+        help="Print per-LED sequential distance statistics."
     )
     return parser.parse_args()
 
