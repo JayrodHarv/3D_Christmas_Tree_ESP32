@@ -19,7 +19,7 @@ All distances / thresholds are in MILLIMETRES.
 Usage:
   python triangulate_leds.py \
       --num_leds 550 \
-      --camera_distance_mm 1905 \
+      --camera_distance 1905 \
       --scan_dir scan_photos \
       --output coords.json \
       --display
@@ -27,7 +27,7 @@ Usage:
   # With a real camera calibration file:
   python triangulate_leds.py \
       --num_leds 550 \
-      --camera_distance_mm 1905 \
+      --camera_distance 1905 \
       --scan_dir scan_photos \
       --calib_file calib.json \
       --output coords.json
@@ -53,8 +53,8 @@ IMAGE_WIDTH  = 1920
 IMAGE_HEIGHT = 1080
 
 # Horizontal crop padding (as a fraction of image width) to exclude the edges
-# of the frame where the tree is unlikely to be. 600/1920 ≈ 0.3125.
-CROP_PAD_FRACTION = 600 / 1920
+# of the frame where the tree is unlikely to be. 10% of image cropped.
+CROP_PAD_FRACTION = 0.1
 
 # Gaussian blur kernel size at 1080p — scales with image height automatically
 BLUR_BASE_KERNEL = 41
@@ -212,20 +212,20 @@ def undistort_and_normalize(pts_px, K, dist_coeffs):
     return norm.reshape(-1, 2)
 
 
-def camera_origin_in_tree_frame(R_view, camera_distance_mm):
+def camera_origin_in_tree_frame(R_view, camera_distance):
     """
     The camera sits directly in front of the tree along the Y axis at
-    (0, -camera_distance_mm, 0) in the tree frame for the 0° view.  For other
+    (0, -camera_distance, 0) in the tree frame for the 0° view.  For other
     views R_z rotates that position around the Z (height) axis.
 
-    camera_distance_mm is in millimetres.
+    camera_distance is in millimetres.
     """
     # In tree frame the 0° camera is at (0, -d, 0); R_z.T un-rotates for other views.
-    camera_pos_0 = np.array([0.0, -camera_distance_mm, 0.0], dtype=np.float64)
+    camera_pos_0 = np.array([0.0, -camera_distance, 0.0], dtype=np.float64)
     return R_view.T @ camera_pos_0
 
 
-def triangulate_point(pixel_sets, camera_distance_mm, K, dist_coeffs):
+def triangulate_point(pixel_sets, camera_distance, K, dist_coeffs):
     """
     Least-squares ray intersection across all four views.
 
@@ -260,7 +260,7 @@ def triangulate_point(pixel_sets, camera_distance_mm, K, dist_coeffs):
         ray_tree /= np.linalg.norm(ray_tree)
 
         # Camera origin in tree frame
-        C = camera_origin_in_tree_frame(R, camera_distance_mm)
+        C = camera_origin_in_tree_frame(R, camera_distance)
 
         # Accumulate least-squares system
         d  = ray_tree.reshape(3, 1)
@@ -276,7 +276,7 @@ def triangulate_point(pixel_sets, camera_distance_mm, K, dist_coeffs):
     return X.tolist()
 
 
-def compute_reprojection_error(X_tree, pixel_sets, camera_distance_mm, K, dist_coeffs):
+def compute_reprojection_error(X_tree, pixel_sets, camera_distance, K, dist_coeffs):
     """
     For each view, project X_tree back to pixel space and measure the
     distance from the detected pixel.  Returns list of per-view errors and
@@ -288,7 +288,7 @@ def compute_reprojection_error(X_tree, pixel_sets, camera_distance_mm, K, dist_c
     for i, angle in enumerate(VIEW_ANGLES):
         R = ROTATIONS[angle]
         # Camera origin in tree frame for this view (mm)
-        C = camera_origin_in_tree_frame(R, camera_distance_mm)
+        C = camera_origin_in_tree_frame(R, camera_distance)
 
         # X in camera frame: translate then rotate into camera frame
         # Camera frame: x→right, y→down, z→forward (optical axis along +z)
@@ -317,7 +317,7 @@ def compute_reprojection_error(X_tree, pixel_sets, camera_distance_mm, K, dist_c
     return errors, mean_err
 
 
-def triangulate_all(c0, c90, c180, c270, camera_distance_mm, K, dist_coeffs,
+def triangulate_all(c0, c90, c180, c270, camera_distance, K, dist_coeffs,
                     report_reproj=True):
     """
     Triangulate all LEDs and optionally print reprojection error statistics.
@@ -332,12 +332,12 @@ def triangulate_all(c0, c90, c180, c270, camera_distance_mm, K, dist_coeffs,
     print(f"\nTriangulating {n} points...")
     for i in range(n):
         pixels = [c0[i], c90[i], c180[i], c270[i]]
-        pt     = triangulate_point(pixels, camera_distance_mm, K, dist_coeffs)
+        pt     = triangulate_point(pixels, camera_distance, K, dist_coeffs)
         points.append(pt)
 
         if report_reproj:
             _, mean_err = compute_reprojection_error(
-                pt, pixels, camera_distance_mm, K, dist_coeffs)
+                pt, pixels, camera_distance, K, dist_coeffs)
             reproj.append(mean_err)
 
         pct = (i + 1) / n * 100
@@ -396,14 +396,9 @@ def correct_outliers(coords, max_dist=MAX_NEIGHBOR_DIST):
 # ── Normalization ──────────────────────────────────────────────────────────────
 def normalize_coords(coords):
     """
-    Normalize to -1..1 range, preserving aspect ratio.
-    Centers X/Y on the tree axis; maps Z so bottom = -1, top = +1.
-    """
-def normalize_coords(coords):
-    """
-    Normalize to -1..1 range, preserving aspect ratio.
+    Normalize so that (0,0,0) = bottom of tree trunk, preserving aspect ratio.
     Centers X and Y (horizontal widths) on the tree axis.
-    Maps Z (height) so bottom = -1, top = +1.
+    Maps Z (height) so bottom = 0, top = z_max.
     """
     pts = np.array(coords)
 
@@ -411,35 +406,36 @@ def normalize_coords(coords):
     pts[:, 0] -= np.mean(pts[:, 0])
     pts[:, 1] -= np.mean(pts[:, 1])
 
-    # Map Z (height) from [min, max] → [-1, +1]
+    # Map Z (height) from [min, max] → [0, max]
     pts[:, 2] -= pts[:, 2].min()
-    pts[:, 2]  = pts[:, 2] / pts[:, 2].max() * 2.0 - 1.0
-
-    # Scale X and Y uniformly so the widest span fits in [-1, +1]
-    max_xy = np.max(np.abs(pts[:, :2]))
-    if max_xy > 0:
-        pts[:, 0] /= max_xy
-        pts[:, 1] /= max_xy
 
     return pts.tolist()
 
 
 # ── Export ─────────────────────────────────────────────────────────────────────
-def save_coords_json(coords, filename):
-    """Save in the format expected by the ESP32 firmware."""
+def save_coords_json(coords_mm, filename):
+    """
+    Save the raw triangulated LED coordinates as whole millimetres.
+
+    Each LED entry contains only:
+      x, y, z — integer positions.
+    """
     data = {
         'leds': [
-            {'id': i, 'x': round(p[0], 4),
-                       'y': round(p[1], 4),
-                       'z': round(p[2], 4)}
-            for i, p in enumerate(coords)
+            {
+                'id':   i,
+                'x': int(round(m[0])),
+                'y': int(round(m[1])),
+                'z': int(round(m[2])),
+            }
+            for i, m in enumerate(coords_mm)
         ]
     }
     if not filename.endswith('.json'):
         filename += '.json'
     with open(filename, 'w') as f:
         json.dump(data, f, indent=2)
-    print(f"\nSaved {len(coords)} coordinates to {filename}")
+    print(f"\nSaved {len(coords_mm)} coordinates to {filename}")
 
 
 # ── Visualization ──────────────────────────────────────────────────────────────
@@ -514,7 +510,7 @@ def parse_args():
         description='Christmas tree LED coordinate triangulation')
     p.add_argument('--num_leds',         type=int,   required=True,
                    help='Total number of LEDs on the tree')
-    p.add_argument('--camera_distance_mm',  type=float, required=True,
+    p.add_argument('--camera_distance',  type=float, required=True,
                    help='Distance from camera to tree centre in millimetres')
     p.add_argument('--scan_dir',         required=True,
                    help='Root folder containing front/ right/ back/ left/ sub-folders')
@@ -557,7 +553,7 @@ def main():
     print("  Christmas Tree LED Coordinate Triangulation")
     print("=" * 60)
     print(f"  LEDs:             {args.num_leds}")
-    print(f"  Camera distance:  {args.camera_distance_mm} mm")
+    print(f"  Camera distance:  {args.camera_distance} mm")
     print(f"  Output:           {args.output}")
 
     # ── Load or estimate camera intrinsics ─────────────────────────────────────
@@ -602,7 +598,7 @@ def main():
     # ── Step 3: Triangulate ────────────────────────────────────────────────────
     coords = triangulate_all(
         uv_front, uv_right, uv_back, uv_left,
-        args.camera_distance_mm, K, dist_coeffs)
+        args.camera_distance, K, dist_coeffs)
 
     if args.display:
         plot_3d(coords, 'Raw triangulated coordinates')
@@ -615,14 +611,14 @@ def main():
         plot_3d(coords, 'After outlier correction')
 
     # ── Step 5: Normalize ──────────────────────────────────────────────────────
-    print("\nNormalizing to -1..1 range...")
-    coords = normalize_coords(coords)
+    print("\nNormalizing range...")
+    coords_norm = normalize_coords(coords)
 
     if args.display:
-        plot_3d(coords, 'Final normalized coordinates')
+        plot_3d(coords_norm, 'Final normalized coordinates')
 
     # ── Step 6: Save ───────────────────────────────────────────────────────────
-    save_coords_json(coords, args.output)
+    save_coords_json(coords_norm, args.output)
 
     print("\nDone! Upload coords.json via http://192.168.4.1")
     print("=" * 60)

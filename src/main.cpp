@@ -7,6 +7,7 @@
 #include "ir/ir.h"
 #include "web/web.h"
 #include "scan/scan.h"
+#include "anim/anim_player.h"
 
 void setup() {
     Serial.begin(115200);
@@ -18,12 +19,16 @@ void setup() {
     web_init();
     scan_init();
 
+    anim_load();   // load on boot if anim.json exists
+
     coords_loaded = leds_load_coords();
 }
 
 void loop() {
     ir_tick();
-    if (scan_is_running()) {
+    if (anim_is_playing()) {
+        anim_tick();
+    } else if (scan_is_running()) {
         scan_tick();       // scan takes over LED control
     } else {
         scheduler_tick();

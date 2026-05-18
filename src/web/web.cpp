@@ -3,6 +3,7 @@
 #include "../effects/effects.h"
 #include "../effects/fx_scheduler.h"
 #include "../scan/scan.h"
+#include "../anim/anim_player.h"
 
 static AsyncWebServer server(80);
 
@@ -126,6 +127,23 @@ static void setup_routes() {
             if (final) {
                 upload_file.close();
                 coords_loaded = leds_load_coords();
+            }
+        }
+    );
+
+    server.on("/anim/upload", HTTP_POST,
+        [](AsyncWebServerRequest *req) {
+            req->send(200, "text/plain", "Animation loaded!");
+        },
+        [](AsyncWebServerRequest *req, String filename,
+        size_t index, uint8_t *data, size_t len, bool final) {
+            static File upload_file;
+            if (index == 0)  upload_file = LittleFS.open(ANIM_PATH, "w");
+            if (upload_file) upload_file.write(data, len);
+            if (final) {
+                upload_file.close();
+                anim_load();
+                anim_play();
             }
         }
     );
