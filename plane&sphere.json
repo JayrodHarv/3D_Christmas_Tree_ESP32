@@ -1,0 +1,174 @@
+{
+  "name": "plane&sphere",
+  "duration": 2.0,
+  "fps": 30.0,
+  "tracks": [
+    {
+      "obj": {
+        "obj_id": "plane_0",
+        "name": "Plane 1",
+        "shape": "plane",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            0,
+            0
+          ],
+          "channel": "red"
+        },
+        "visible": true,
+        "pos": [
+          -1.5797233887798017,
+          -0.2539173387976086,
+          1.0
+        ],
+        "params": {
+          "thickness": 0.08,
+          "falloff": 0.03,
+          "normal_x": 0.987327117987376,
+          "normal_y": 0.15869833674850536,
+          "normal_z": 0.0
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              -1.5797233887798017,
+              -0.2539173387976086,
+              1.0
+            ],
+            "params": {
+              "thickness": 0.08,
+              "falloff": 0.03,
+              "normal_x": 0.987327117987376,
+              "normal_y": 0.15869833674850536,
+              "normal_z": 0.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              1.5797233887798017,
+              0.2539173387976086,
+              1.0
+            ],
+            "params": {
+              "thickness": 0.08,
+              "falloff": 0.03,
+              "normal_x": 0.987327117987376,
+              "normal_y": 0.15869833674850536,
+              "normal_z": 0.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "obj_id": "sphere_1",
+        "name": "Sphere 2",
+        "shape": "sphere",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            0,
+            0,
+            255
+          ],
+          "channel": "red"
+        },
+        "visible": true,
+        "pos": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "params": {
+          "radius": 0.01,
+          "falloff": 0.05
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 0.01,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                0,
+                255
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.193235294117647,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                0,
+                255
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        }
+      ]
+    }
+  ]
+}

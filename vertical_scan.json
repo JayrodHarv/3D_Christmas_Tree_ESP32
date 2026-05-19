@@ -1,0 +1,95 @@
+{
+  "name": "vertical_scan",
+  "duration": 2.0,
+  "fps": 30.0,
+  "tracks": [
+    {
+      "obj": {
+        "obj_id": "plane_0",
+        "name": "Plane 1",
+        "shape": "plane",
+        "color": {
+          "mode": "channel",
+          "rgb": [
+            255,
+            0,
+            0
+          ],
+          "channel": "red"
+        },
+        "visible": true,
+        "pos": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "params": {
+          "thickness": 0.05,
+          "falloff": 0.03,
+          "normal_x": 0.0,
+          "normal_y": 0.0,
+          "normal_z": 1.0
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "params": {
+              "thickness": 0.05,
+              "falloff": 0.03,
+              "normal_x": 0.0,
+              "normal_y": 0.0,
+              "normal_z": 1.0
+            },
+            "color": {
+              "mode": "channel",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              2.0
+            ],
+            "params": {
+              "thickness": 0.05,
+              "falloff": 0.03,
+              "normal_x": 0.0,
+              "normal_y": 0.0,
+              "normal_z": 1.0
+            },
+            "color": {
+              "mode": "channel",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "red"
+            },
+            "visible": true,
+            "auto_travel": false
+          }
+        }
+      ]
+    }
+  ]
+}
