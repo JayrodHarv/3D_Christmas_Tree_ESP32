@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-triangulate_leds.py
+coordinate_triangulator.py
 
 Complete pipeline:
   1. For each of 4 sides, find the lit LED in every photo
@@ -17,7 +17,7 @@ Coordinate convention (tree frame):
 All distances / thresholds are in MILLIMETRES.
 
 Usage:
-  python triangulate_leds.py \
+  python coordinate_triangulator.py \
       --num_leds 550 \
       --camera_distance 1905 \
       --scan_dir scan_photos \
@@ -25,7 +25,7 @@ Usage:
       --display
 
   # With a real camera calibration file:
-  python triangulate_leds.py \
+  python coordinate_triangulator.py \
       --num_leds 550 \
       --camera_distance 1905 \
       --scan_dir scan_photos \
@@ -205,7 +205,7 @@ def undistort_and_normalize(pts_px, K, dist_coeffs):
     Use cv2.undistortPoints to map raw pixel coords to normalised camera-frame
     rays, correcting for lens distortion in the process.
     This is the approach from triangulate_from_pixels.py and is more accurate
-    than the manual (u-cx)/f formula used in the original triangulate_leds.py.
+    than the manual (u-cx)/f formula used in the original coordinate_triangulator.py.
     """
     pts  = np.array(pts_px, dtype=np.float32).reshape(-1, 1, 2)
     norm = cv2.undistortPoints(pts, K, dist_coeffs, P=None)  # → normalised (x,y)
