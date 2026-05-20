@@ -62,7 +62,20 @@ class AnimColor:
     """Color for an animation object — either a specific RGB or a named channel."""
     mode: str = "rgb"          # "rgb" or "channel"
     rgb: List[int] = field(default_factory=lambda: [255, 0, 0])
-    channel: str = "red"       # "red","green","blue","white","warm","rainbow"
+    channel: str = "channel1"  # "channel1".."channel6"
+
+    # Class-level channel definitions (index 0 = channel1)
+    CHANNEL_NAMES = ["channel1", "channel2", "channel3", "channel4", "channel5", "channel6"]
+    # Default RGB values for each channel (editable at runtime via class attribute)
+    # No type annotation here — keeps dataclass from treating it as a field
+    CHANNEL_COLORS = [
+        [255, 0, 0],      # channel1: red
+        [0, 255, 0],      # channel2: green
+        [0, 0, 255],      # channel3: blue
+        [255, 255, 255],  # channel4: white
+        [255, 153, 25],   # channel5: warm
+        None,             # channel6: rainbow (animated)
+    ]
 
     def to_dict(self):
         return {"mode": self.mode, "rgb": self.rgb, "channel": self.channel}
@@ -72,24 +85,28 @@ class AnimColor:
         c = AnimColor()
         c.mode = d.get("mode", "rgb")
         c.rgb = d.get("rgb", [255, 0, 0])
-        c.channel = d.get("channel", "red")
+        raw_ch = d.get("channel", "channel1")
+        # Migrate legacy channel names from old saves
+        _legacy = {"red": "channel1", "green": "channel2", "blue": "channel3",
+                   "white": "channel4", "warm": "channel5", "rainbow": "channel6"}
+        c.channel = _legacy.get(raw_ch, raw_ch)
         return c
 
     def resolve(self, t: float = 0.0) -> Tuple[float, float, float]:
         """Return (r,g,b) in 0-1 range."""
         if self.mode == "rgb":
             return self.rgb[0]/255, self.rgb[1]/255, self.rgb[2]/255
-        ch = self.channel
-        if ch == "red":    return (1, 0, 0)
-        if ch == "green":  return (0, 1, 0)
-        if ch == "blue":   return (0, 0, 1)
-        if ch == "white":  return (1, 1, 1)
-        if ch == "warm":   return (1, 0.6, 0.1)
-        if ch == "rainbow":
+        try:
+            idx = AnimColor.CHANNEL_NAMES.index(self.channel)
+        except ValueError:
+            idx = 0
+        color_def = AnimColor.CHANNEL_COLORS[idx]
+        if color_def is None:
+            # Animated (rainbow) channel
             h = (t % 1.0)
-            r,g,b = colorsys_hsv(h, 1.0, 1.0)
+            r, g, b = colorsys_hsv(h, 1.0, 1.0)
             return r, g, b
-        return (1, 1, 1)
+        return color_def[0]/255, color_def[1]/255, color_def[2]/255
 
 
 def colorsys_hsv(h, s, v):
@@ -111,6 +128,8 @@ class AnimObject:
     shape: str = "sphere"   # sphere | plane | cone | spiral
     color: AnimColor = field(default_factory=AnimColor)
     visible: bool = True
+    layer: int = 0          # Blend mode: objects share additive blending within the same layer;
+                            # a higher layer value completely replaces all lower layers.
     # Position / orientation (normalised space)
     pos: List[float] = field(default_factory=lambda: [0.0, 0.0, 0.5])
     # Shape-specific params stored in a flat dict for easy serialisation
@@ -129,6 +148,7 @@ class AnimObject:
             "shape": self.shape,
             "color": self.color.to_dict(),
             "visible": self.visible,
+            "layer": self.layer,
             "pos": self.pos,
             "params": self.params,
             "auto_travel": self.auto_travel,
@@ -145,6 +165,7 @@ class AnimObject:
         obj.shape = shape
         obj.color = AnimColor.from_dict(d.get("color", {}))
         obj.visible = d.get("visible", True)
+        obj.layer = d.get("layer", 0)
         obj.pos = d.get("pos", [0.0, 0.0, 0.5])
         obj.params = d.get("params", {})
         obj.auto_travel = d.get("auto_travel", False)
@@ -311,6 +332,7 @@ class Track:
             "params": dict(self.obj.params),
             "color": self.obj.color.to_dict(),
             "visible": self.obj.visible,
+            "layer": self.obj.layer,
             "auto_travel": self.obj.auto_travel,
         }
         # Remove existing keyframe at same time
@@ -351,6 +373,7 @@ class Track:
         # Color (snap at midpoint)
         self.obj.color = AnimColor.from_dict(s0["color"] if alpha < 0.5 else s1["color"])
         self.obj.visible = s0["visible"] if alpha < 0.5 else s1["visible"]
+        self.obj.layer = s0.get("layer", 0) if alpha < 0.5 else s1.get("layer", 0)
         self.obj.auto_travel = s0.get("auto_travel", False) if alpha < 0.5 else s1.get("auto_travel", False)
 
     def _apply_state(self, s):
@@ -358,6 +381,7 @@ class Track:
         self.obj.params = dict(s["params"])
         self.obj.color = AnimColor.from_dict(s["color"])
         self.obj.visible = s["visible"]
+        self.obj.layer = s.get("layer", 0)
         self.obj.auto_travel = s.get("auto_travel", False)
 
     def to_dict(self):
@@ -399,17 +423,48 @@ class Animation:
         return a
 
     def get_led_colors(self, t: float, led_positions: np.ndarray) -> np.ndarray:
-        """Return (N,3) RGB array for all LEDs at time t."""
-        colors = np.zeros((len(led_positions), 3))
+        """Return (N,3) RGB array for all LEDs at time t.
+
+        Objects are grouped by their `layer` value (integer).
+        Within a layer, contributions are blended additively.
+        Layers are composited in ascending order: each layer's result
+        *replaces* all lower layers wherever the layer has any brightness,
+        and is added on top of lower-layer colours elsewhere.
+        A layer with no active (>0) pixels leaves lower layers unchanged.
+        """
+        n = len(led_positions)
+
+        # Group tracks by layer, evaluate each layer's additive blend
+        from collections import defaultdict
+        layer_contributions: dict = defaultdict(lambda: np.zeros((n, 3)))
+        layer_coverage: dict = defaultdict(lambda: np.zeros(n))   # max brightness across layer
+
         for track in self.tracks:
             track.interpolate(t)
             obj = track.obj
             if not obj.visible:
                 continue
-            brightness = obj.get_influenced_leds(led_positions, t/self.duration)
-            rgb = np.array(obj.color.resolve(t/self.duration))
-            colors += brightness[:, None] * rgb[None, :]
-        return np.clip(colors, 0.0, 1.0)
+            brightness = obj.get_influenced_leds(led_positions, t / self.duration)
+            rgb = np.array(obj.color.resolve(t / self.duration))
+            contrib = brightness[:, None] * rgb[None, :]
+            lyr = obj.layer
+            layer_contributions[lyr] += contrib
+            layer_coverage[lyr] = np.maximum(layer_coverage[lyr], brightness)
+
+        if not layer_contributions:
+            return np.zeros((n, 3))
+
+        # Composite layers in ascending order
+        sorted_layers = sorted(layer_contributions.keys())
+        composite = np.zeros((n, 3))
+        for lyr in sorted_layers:
+            lyr_colors = np.clip(layer_contributions[lyr], 0.0, 1.0)
+            coverage = layer_coverage[lyr][:, None]  # (n,1) mask — how much this layer covers
+            # Where this layer has presence: replace lower layers proportionally,
+            # blend where it fades at the edges.
+            composite = composite * (1.0 - coverage) + lyr_colors
+
+        return np.clip(composite, 0.0, 1.0)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -846,6 +901,17 @@ class TreeAnimatorApp:
         ttk.Button(f, text="Set Keyframe Here", command=self._add_keyframe).grid(
             row=6, column=0, columnspan=2, pady=8)
 
+        ttk.Label(f, text="Layer:").grid(row=7, column=0, sticky="w", pady=3)
+        self.obj_layer_var = tk.IntVar(value=0)
+        layer_spin = ttk.Spinbox(f, from_=0, to=99, increment=1,
+                                 textvariable=self.obj_layer_var, width=6,
+                                 command=self._on_obj_layer_change)
+        layer_spin.grid(row=7, column=1, sticky="w")
+        self.obj_layer_var.trace_add("write", lambda *_: self._on_obj_layer_change())
+        ttk.Label(f, text="(same layer = blend, higher = replace)",
+                  foreground="#666688", font=("Helvetica", 7)).grid(
+            row=8, column=0, columnspan=2, sticky="w")
+
     def _build_shape_props(self, parent):
         self.shape_frame = ttk.Frame(parent, padding=8)
         self.shape_frame.pack(fill=tk.BOTH, expand=True)
@@ -927,9 +993,10 @@ class TreeAnimatorApp:
         self.channel_frame = ttk.Frame(f)
         self.channel_frame.pack(fill=tk.X, pady=4)
         ttk.Label(self.channel_frame, text="Channel:").pack(side=tk.LEFT)
-        self.channel_var = tk.StringVar(value="red")
+        self.channel_var = tk.StringVar(value="channel1")
         ttk.Combobox(self.channel_frame, textvariable=self.channel_var, width=12,
-                     values=["red","green","blue","white","warm","rainbow"],
+                     values=["channel1", "channel2", "channel3",
+                             "channel4", "channel5", "channel6"],
                      state="readonly").pack(side=tk.LEFT, padx=4)
         self.channel_var.trace_add("write", lambda *_: self._apply_color())
 
@@ -1019,6 +1086,21 @@ class TreeAnimatorApp:
             obj.name = self.obj_name_var.get()
             self._refresh_track_list()
 
+    def _on_obj_layer_change(self, *_):
+        if self._suppress_obj_change:
+            return
+        obj = self._get_selected_obj()
+        if obj is None:
+            return
+        try:
+            obj.layer = int(self.obj_layer_var.get())
+        except (ValueError, tk.TclError):
+            pass
+        self._commit_current_keyframe_state()
+        self._refresh_track_list()
+        if not self.is_playing:
+            self._update_3d()
+
     def _on_obj_change(self, *_):
         if self._suppress_obj_change:
             return
@@ -1046,6 +1128,7 @@ class TreeAnimatorApp:
                     "params": dict(obj.params),
                     "color": obj.color.to_dict(),
                     "visible": obj.visible,
+                    "layer": obj.layer,
                     "auto_travel": obj.auto_travel,
                 }
                 return
@@ -1112,6 +1195,11 @@ class TreeAnimatorApp:
         self.track_listbox.selection_set(self.selected_track_idx)
         self._refresh_props()
         self._rebuild_shape_widgets()
+        self._refresh_kf_list()
+        # Select the first keyframe automatically
+        self.kf_listbox.selection_clear(0, tk.END)
+        self.kf_listbox.selection_set(0)
+        self._on_kf_select(None)
         self._update_3d()
 
     def _delete_selected_track(self):
@@ -1142,7 +1230,8 @@ class TreeAnimatorApp:
         for track in self.animation.tracks:
             icon = icons.get(track.obj.shape, "?")
             vis = " 👁" if track.obj.visible else " 🚫"
-            self.track_listbox.insert(tk.END, f"{icon} {track.obj.name}{vis}")
+            lyr = f" [L{track.obj.layer}]"
+            self.track_listbox.insert(tk.END, f"{icon} {track.obj.name}{lyr}{vis}")
         if current_sel is not None and 0 <= current_sel < len(self.animation.tracks):
             self.track_listbox.selection_set(current_sel)
             self.track_listbox.see(current_sel)
@@ -1189,6 +1278,7 @@ class TreeAnimatorApp:
             self.pos_y_var.set(obj.pos[1])
             self.pos_z_var.set(obj.pos[2])
             self.pos_label.config(text=f"({obj.pos[0]:.2f}, {obj.pos[1]:.2f}, {obj.pos[2]:.2f})")
+            self.obj_layer_var.set(obj.layer)
             # Color
             self.color_mode_var.set(obj.color.mode)
             self._current_rgb = [int(c) for c in obj.color.rgb]
@@ -1343,7 +1433,6 @@ class TreeAnimatorApp:
             self.duration_var.set(self.animation.duration)
             self._refresh_track_list()
             self._refresh_kf_list()
-            self._refresh_travel_list()
             self._update_3d()
 
     def _open_animation(self):

@@ -1,0 +1,335 @@
+{
+  "name": "spheres",
+  "duration": 5.0,
+  "fps": 30.0,
+  "tracks": [
+    {
+      "obj": {
+        "obj_id": "sphere_0",
+        "name": "Sphere 1",
+        "shape": "sphere",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            0,
+            0
+          ],
+          "channel": "channel1"
+        },
+        "visible": true,
+        "layer": 0,
+        "pos": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "params": {
+          "radius": 0.01,
+          "falloff": 0.05
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 0.01,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 0,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.2370588235294118,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 0,
+            "auto_travel": false
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "obj_id": "sphere_1",
+        "name": "Sphere 2",
+        "shape": "sphere",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            0,
+            0,
+            255
+          ],
+          "channel": "channel1"
+        },
+        "visible": true,
+        "layer": 1,
+        "pos": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "params": {
+          "radius": 0.01,
+          "falloff": 0.05
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 1.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 0.01,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                0,
+                255
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 1,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 3.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.2808823529411764,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                0,
+                255
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 1,
+            "auto_travel": false
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "obj_id": "sphere_2",
+        "name": "Sphere 3",
+        "shape": "sphere",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            0
+          ],
+          "channel": "channel1"
+        },
+        "visible": true,
+        "layer": 2,
+        "pos": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "params": {
+          "radius": 0.01,
+          "falloff": 0.05
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 0.01,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                255,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 2,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 4.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.3466176470588236,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                255,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 2,
+            "auto_travel": false
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "obj_id": "sphere_3",
+        "name": "Sphere 4",
+        "shape": "sphere",
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            0,
+            255,
+            0
+          ],
+          "channel": "channel1"
+        },
+        "visible": true,
+        "layer": 3,
+        "pos": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "params": {
+          "radius": 0.01,
+          "falloff": 0.05
+        },
+        "auto_travel": false
+      },
+      "keyframes": [
+        {
+          "time": 3.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 0.01,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                255,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 3,
+            "auto_travel": false
+          }
+        },
+        {
+          "time": 5.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.193235294117647,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                255,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 3,
+            "auto_travel": false
+          }
+        }
+      ]
+    }
+  ]
+}
