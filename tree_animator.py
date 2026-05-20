@@ -169,6 +169,14 @@ class AnimObject:
         obj.pos = d.get("pos", [0.0, 0.0, 0.5])
         obj.params = d.get("params", {})
         obj.auto_travel = d.get("auto_travel", False)
+        # Migrate old saves: if plane has no yaw/pitch but has raw normals, derive angles
+        if shape == "plane" and "yaw_deg" not in obj.params:
+            nx = obj.params.get("normal_x", 0.0)
+            ny = obj.params.get("normal_y", 0.0)
+            nz = obj.params.get("normal_z", 1.0)
+            yaw, pitch = PlaneObject.normal_to_angles(nx, ny, nz)
+            obj.params["yaw_deg"] = yaw
+            obj.params["pitch_deg"] = pitch
         return obj
 
 
@@ -197,12 +205,45 @@ class PlaneObject(AnimObject):
     def __post_init__(self):
         self.params.setdefault("thickness", 0.05)
         self.params.setdefault("falloff", 0.03)
-        # Normal vector direction: 0=X, 1=Y, 2=Z
+        # Rotation angles (degrees) — the primary way to set orientation
+        self.params.setdefault("yaw_deg", 0.0)    # spin around Z axis
+        self.params.setdefault("pitch_deg", 0.0)  # tilt from horizontal (0=horizontal plane, 90=vertical)
+        # Internal normal vector (derived from angles; kept in sync automatically)
         self.params.setdefault("normal_x", 0.0)
         self.params.setdefault("normal_y", 0.0)
         self.params.setdefault("normal_z", 1.0)
 
+    @staticmethod
+    def angles_to_normal(yaw_deg: float, pitch_deg: float):
+        """Convert yaw/pitch to unit normal. yaw=0,pitch=0 => horizontal plane (normal=+Z)."""
+        y = math.radians(yaw_deg)
+        p = math.radians(pitch_deg)
+        nx = math.sin(p) * math.cos(y)
+        ny = math.sin(p) * math.sin(y)
+        nz = math.cos(p)
+        return nx, ny, nz
+
+    @staticmethod
+    def normal_to_angles(nx: float, ny: float, nz: float):
+        """Inverse: extract yaw/pitch degrees from a normal vector."""
+        length = math.sqrt(nx*nx + ny*ny + nz*nz)
+        if length < 1e-9:
+            return 0.0, 0.0
+        nx, ny, nz = nx/length, ny/length, nz/length
+        pitch_deg = math.degrees(math.acos(max(-1.0, min(1.0, nz))))
+        yaw_deg = math.degrees(math.atan2(ny, nx))
+        return yaw_deg, pitch_deg
+
+    def sync_normal_from_angles(self):
+        """Recompute normal_x/y/z from yaw_deg/pitch_deg."""
+        nx, ny, nz = PlaneObject.angles_to_normal(
+            self.params.get("yaw_deg", 0.0), self.params.get("pitch_deg", 0.0))
+        self.params["normal_x"] = nx
+        self.params["normal_y"] = ny
+        self.params["normal_z"] = nz
+
     def get_influenced_leds(self, led_positions: np.ndarray, t=0.0) -> np.ndarray:
+        self.sync_normal_from_angles()
         p = np.array(self.pos, dtype=float)
         n = np.array([self.params["normal_x"],
                       self.params["normal_y"],
@@ -212,13 +253,11 @@ class PlaneObject(AnimObject):
             n = np.array([0.0, 0.0, 1.0], dtype=float)
         else:
             n = n / nl
-        # Signed distance from plane
+        # Signed distance from plane (extends in one direction only)
         signed = (led_positions - p) @ n
-        dist = np.abs(signed)
-        thick = self.params["thickness"] / 2.0
-        f = max(self.params["falloff"], 0.001)
-        brightness = np.clip(1.0 - (dist - thick) / f, 0.0, 1.0)
-        brightness[dist <= thick] = 1.0
+        thick = self.params["thickness"]
+        # Only light up LEDs on -normal side and within thickness
+        brightness = np.where((signed <= 0) & (-signed <= thick), 1.0, 0.0)
         return brightness
 
 
@@ -776,6 +815,7 @@ class TreeAnimatorApp:
 
         elif obj.shape == "plane":
             # Draw a rectangle representing the plane
+            obj.sync_normal_from_angles()
             n = np.array([obj.params.get("normal_x",0), obj.params.get("normal_y",0), obj.params.get("normal_z",1)], dtype=float)
             norm_n = np.linalg.norm(n)
             if norm_n < 1e-9:
@@ -796,9 +836,23 @@ class TreeAnimatorApp:
             c = np.array(corners)
             self.ax.plot(c[:,0], c[:,1], c[:,2], color=color, alpha=alpha, linewidth=1)
             # Draw normal arrow
-            ep = np.array([cx,cy,cz]) + n * 0.3
             self.ax.quiver(cx, cy, cz, n[0]*0.3, n[1]*0.3, n[2]*0.3,
                            color="#e94560", alpha=0.7, arrow_length_ratio=0.3)
+            # Draw yaw arc (in XY plane at plane centre)
+            yaw_d = obj.params.get("yaw_deg", 0.0)
+            yaw_arc = np.linspace(0, math.radians(yaw_d), 20)
+            arc_r = 0.18
+            self.ax.plot(cx + arc_r*np.cos(yaw_arc), cy + arc_r*np.sin(yaw_arc),
+                         np.full(20, cz), color="#ffcc44", alpha=0.6, linewidth=1.0)
+            # Draw pitch arc (in the plane defined by yaw direction and Z)
+            pitch_d = obj.params.get("pitch_deg", 0.0)
+            pitch_arc = np.linspace(0, math.radians(pitch_d), 20)
+            yaw_r = math.radians(yaw_d)
+            ux, uy = math.cos(yaw_r), math.sin(yaw_r)
+            self.ax.plot(cx + arc_r*np.sin(pitch_arc)*ux,
+                         cy + arc_r*np.sin(pitch_arc)*uy,
+                         cz + arc_r*np.cos(pitch_arc),
+                         color="#44ffcc", alpha=0.6, linewidth=1.0)
 
         elif obj.shape == "cone":
             cx, cy, cz = obj.pos
@@ -935,11 +989,10 @@ class TreeAnimatorApp:
         param_defs = {
             "sphere": [("radius", 0.01, 1.5, "Radius"),
                        ("falloff", 0.001, 0.5, "Falloff")],
-            "plane":  [("thickness", 0.001, 0.5, "Thickness"),
+            "plane":  [("thickness", 0.001, 1.5, "Thickness"),
                        ("falloff", 0.001, 0.3, "Falloff"),
-                       ("normal_x", -1, 1, "Normal X"),
-                       ("normal_y", -1, 1, "Normal Y"),
-                       ("normal_z", -1, 1, "Normal Z")],
+                       ("yaw_deg", -360, 360, "Yaw (°)"),
+                       ("pitch_deg", -360, 360, "Pitch (°)")],
             "cone":   [("base_radius", 0.01, 1.5, "Base Radius"),
                        ("height", 0.01, 2.0, "Height"),
                        ("falloff", 0.001, 0.3, "Falloff"),
@@ -1183,8 +1236,8 @@ class TreeAnimatorApp:
         obj = cls()
         obj.obj_id = f"{shape}_{len(self.animation.tracks)}"
         obj.name = f"{shape.title()} {len(self.animation.tracks)+1}"
-        # Spawn at origin
-        obj.pos = [0.0, 0.0, 0.0]
+        # Spawn at (0, 0, 1)
+        obj.pos = [0.0, 0.0, 1.0]
         track = Track(obj=obj)
         # Add default keyframe at time 0
         track.add_keyframe(0.0)
@@ -1342,7 +1395,10 @@ class TreeAnimatorApp:
 
         track = self.animation.tracks[self.selected_track_idx]
 
-        # Configure the plane's normal and thickness on the object itself
+        # Configure the plane's orientation (via angles) and thickness
+        yaw, pitch = PlaneObject.normal_to_angles(*normal)
+        obj.params["yaw_deg"] = yaw
+        obj.params["pitch_deg"] = pitch
         obj.params["normal_x"] = normal[0]
         obj.params["normal_y"] = normal[1]
         obj.params["normal_z"] = normal[2]

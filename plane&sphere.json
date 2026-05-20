@@ -15,20 +15,23 @@
             0,
             0
           ],
-          "channel": "red"
+          "channel": "channel1"
         },
         "visible": true,
+        "layer": 0,
         "pos": [
-          -1.5797233887798017,
-          -0.2539173387976086,
+          0.5233571178717742,
+          0.4547619578241606,
           1.0
         ],
         "params": {
           "thickness": 0.08,
+          "yaw_deg": 40.988434273141586,
+          "pitch_deg": 90.0,
+          "normal_y": 0.6559066699386914,
+          "normal_x": 0.7548419969304414,
           "falloff": 0.03,
-          "normal_x": 0.987327117987376,
-          "normal_y": 0.15869833674850536,
-          "normal_z": 0.0
+          "normal_z": 6.123233995736766e-17
         },
         "auto_travel": false
       },
@@ -37,16 +40,18 @@
           "time": 0.0,
           "state": {
             "pos": [
-              -1.5797233887798017,
-              -0.2539173387976086,
+              -1.2077471950887064,
+              -1.0494506719019063,
               1.0
             ],
             "params": {
               "thickness": 0.08,
               "falloff": 0.03,
-              "normal_x": 0.987327117987376,
-              "normal_y": 0.15869833674850536,
-              "normal_z": 0.0
+              "normal_x": 0.7548419969304414,
+              "normal_y": 0.6559066699386914,
+              "normal_z": 0.0,
+              "yaw_deg": 40.988434273141586,
+              "pitch_deg": 90.0
             },
             "color": {
               "mode": "rgb",
@@ -55,9 +60,10 @@
                 0,
                 0
               ],
-              "channel": "red"
+              "channel": "channel1"
             },
             "visible": true,
+            "layer": 0,
             "auto_travel": false
           }
         },
@@ -65,16 +71,18 @@
           "time": 2.0,
           "state": {
             "pos": [
-              1.5797233887798017,
-              0.2539173387976086,
+              1.2077471950887064,
+              1.0494506719019063,
               1.0
             ],
             "params": {
               "thickness": 0.08,
               "falloff": 0.03,
-              "normal_x": 0.987327117987376,
-              "normal_y": 0.15869833674850536,
-              "normal_z": 0.0
+              "normal_x": 0.7548419969304414,
+              "normal_y": 0.6559066699386914,
+              "normal_z": 0.0,
+              "yaw_deg": 40.988434273141586,
+              "pitch_deg": 90.0
             },
             "color": {
               "mode": "rgb",
@@ -83,9 +91,10 @@
                 0,
                 0
               ],
-              "channel": "red"
+              "channel": "channel1"
             },
             "visible": true,
+            "layer": 0,
             "auto_travel": false
           }
         }
@@ -103,16 +112,17 @@
             0,
             255
           ],
-          "channel": "red"
+          "channel": "channel1"
         },
         "visible": true,
+        "layer": 0,
         "pos": [
           0.0,
           0.0,
           1.0
         ],
         "params": {
-          "radius": 0.01,
+          "radius": 0.8579852941176477,
           "falloff": 0.05
         },
         "auto_travel": false
