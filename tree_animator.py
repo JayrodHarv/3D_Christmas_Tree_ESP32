@@ -323,7 +323,7 @@ class SpiralObject(AnimObject):
         "turns": (0.5, 20.0, "Turns"),
         "tube_radius": (0.001, 0.3, "Tube Radius"),
         "falloff": (0.001, 0.3, "Falloff"),
-        "phase": (0, 6.28, "Phase (rad)"),
+        "phase": (-360, 360, "Phase (°)"),
     }
 
     def get_influenced_leds(self, led_positions: np.ndarray, t=0.0) -> np.ndarray:
@@ -333,7 +333,7 @@ class SpiralObject(AnimObject):
         turns = self.params["turns"]
         tube_r = self.params["tube_radius"]
         f = max(self.params["falloff"], 0.001)
-        phase = self.params["phase"]
+        phase = np.radians(self.params["phase"])
 
         # Sample spiral path at many points and find closest
         n_samples = 200
@@ -737,7 +737,7 @@ class Viewport3D:
             r = obj.params.get("radius", 0.3)
             h = obj.params.get("height", 0.8)
             turns = obj.params.get("turns", 3.0)
-            phase = obj.params.get("phase", 0.0)
+            phase = np.radians(obj.params.get("phase", 0.0))
             ts = np.linspace(0, 1, 200)
             theta = ts * turns * 2 * math.pi + phase
             sx = cx + r * np.cos(theta)
@@ -1078,6 +1078,7 @@ class TreeAnimatorApp:
             self.time_var.set(kf.time)
             self._update_time_label()
             self.viewport.update()
+            self._refresh_props()
 
     def _on_time_slider(self, val):
         self.current_time = float(val)

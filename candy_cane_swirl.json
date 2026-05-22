@@ -1,0 +1,105 @@
+{
+  "name": "candy_cane_swirl",
+  "duration": 2.0,
+  "tracks": [
+    {
+      "obj": {
+        "obj_id": "spiral_1",
+        "shape": "spiral"
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "params": {
+              "radius": 0.4263235294117647,
+              "height": 1.9886764705882354,
+              "turns": 1.9338235294117647,
+              "tube_radius": 0.3,
+              "falloff": 0.03,
+              "phase": 0.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                255,
+                255
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "params": {
+              "radius": 0.4263235294117647,
+              "height": 1.9886764705882354,
+              "turns": 2.7941176470588234,
+              "tube_radius": 0.2296470588235294,
+              "falloff": 0.03,
+              "phase": 360.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                255,
+                255
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "obj_id": "sphere_1",
+        "shape": "sphere"
+      },
+      "keyframes": [
+        {
+          "time": 0.0,
+          "state": {
+            "pos": [
+              0.0,
+              0.0,
+              1.0
+            ],
+            "params": {
+              "radius": 1.2808823529411764,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                0,
+                0
+              ],
+              "channel": "channel1"
+            },
+            "visible": true,
+            "layer": 0
+          }
+        }
+      ]
+    }
+  ]
+}
