@@ -1,36 +1,11 @@
 {
   "name": "vertical_scan",
   "duration": 2.0,
-  "fps": 30.0,
   "tracks": [
     {
       "obj": {
         "obj_id": "plane_0",
-        "name": "Plane 1",
-        "shape": "plane",
-        "color": {
-          "mode": "channel",
-          "rgb": [
-            255,
-            0,
-            0
-          ],
-          "channel": "red"
-        },
-        "visible": true,
-        "pos": [
-          0.0,
-          0.0,
-          0.0
-        ],
-        "params": {
-          "thickness": 0.05,
-          "falloff": 0.03,
-          "normal_x": 0.0,
-          "normal_y": 0.0,
-          "normal_z": 1.0
-        },
-        "auto_travel": false
+        "shape": "plane"
       },
       "keyframes": [
         {
@@ -42,23 +17,25 @@
               0.0
             ],
             "params": {
-              "thickness": 0.05,
+              "thickness": 0.13326470588235306,
+              "pitch_deg": 0.0,
               "falloff": 0.03,
+              "yaw_deg": 0.0,
               "normal_x": 0.0,
               "normal_y": 0.0,
               "normal_z": 1.0
             },
             "color": {
-              "mode": "channel",
+              "mode": "rgb",
               "rgb": [
                 255,
                 0,
                 0
               ],
-              "channel": "red"
+              "channel": "channel1"
             },
             "visible": true,
-            "auto_travel": false
+            "layer": 0
           }
         },
         {
@@ -72,21 +49,21 @@
             "params": {
               "thickness": 0.05,
               "falloff": 0.03,
-              "normal_x": 0.0,
-              "normal_y": 0.0,
-              "normal_z": 1.0
+              "yaw_deg": 0.0,
+              "pitch_deg": 0.0
             },
             "color": {
-              "mode": "channel",
+              "mode": "rgb",
               "rgb": [
                 255,
                 0,
                 0
               ],
-              "channel": "red"
+              "channel": "channel1"
             },
             "visible": true,
-            "auto_travel": false
+            "layer": 0,
+            "_auto_travel": false
           }
         }
       ]

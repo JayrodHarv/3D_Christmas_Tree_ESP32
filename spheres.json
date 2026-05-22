@@ -1,34 +1,11 @@
 {
   "name": "spheres",
   "duration": 5.0,
-  "fps": 30.0,
   "tracks": [
     {
       "obj": {
         "obj_id": "sphere_0",
-        "name": "Sphere 1",
-        "shape": "sphere",
-        "color": {
-          "mode": "rgb",
-          "rgb": [
-            255,
-            0,
-            0
-          ],
-          "channel": "channel1"
-        },
-        "visible": true,
-        "layer": 0,
-        "pos": [
-          0.0,
-          0.0,
-          1.0
-        ],
-        "params": {
-          "radius": 0.01,
-          "falloff": 0.05
-        },
-        "auto_travel": false
+        "shape": "sphere"
       },
       "keyframes": [
         {
@@ -88,29 +65,7 @@
     {
       "obj": {
         "obj_id": "sphere_1",
-        "name": "Sphere 2",
-        "shape": "sphere",
-        "color": {
-          "mode": "rgb",
-          "rgb": [
-            0,
-            0,
-            255
-          ],
-          "channel": "channel1"
-        },
-        "visible": true,
-        "layer": 1,
-        "pos": [
-          0.0,
-          0.0,
-          1.0
-        ],
-        "params": {
-          "radius": 0.01,
-          "falloff": 0.05
-        },
-        "auto_travel": false
+        "shape": "sphere"
       },
       "keyframes": [
         {
@@ -170,29 +125,7 @@
     {
       "obj": {
         "obj_id": "sphere_2",
-        "name": "Sphere 3",
-        "shape": "sphere",
-        "color": {
-          "mode": "rgb",
-          "rgb": [
-            255,
-            255,
-            0
-          ],
-          "channel": "channel1"
-        },
-        "visible": true,
-        "layer": 2,
-        "pos": [
-          0.0,
-          0.0,
-          1.0
-        ],
-        "params": {
-          "radius": 0.01,
-          "falloff": 0.05
-        },
-        "auto_travel": false
+        "shape": "sphere"
       },
       "keyframes": [
         {
@@ -252,29 +185,7 @@
     {
       "obj": {
         "obj_id": "sphere_3",
-        "name": "Sphere 4",
-        "shape": "sphere",
-        "color": {
-          "mode": "rgb",
-          "rgb": [
-            0,
-            255,
-            0
-          ],
-          "channel": "channel1"
-        },
-        "visible": true,
-        "layer": 3,
-        "pos": [
-          0.0,
-          0.0,
-          1.0
-        ],
-        "params": {
-          "radius": 0.01,
-          "falloff": 0.05
-        },
-        "auto_travel": false
+        "shape": "sphere"
       },
       "keyframes": [
         {
