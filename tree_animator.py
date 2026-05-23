@@ -16,9 +16,6 @@ Controls:
 import json
 import math
 import os
-import sys
-import copy
-import random
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, colorchooser
 import numpy as np
@@ -32,6 +29,7 @@ from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Optional, Tuple, Any
 import threading
 import time
+import colorsys
 
 # -------------------------------------------------------------------
 # CONFIG CONSTANTS
@@ -50,20 +48,20 @@ THEME = {
 }
 
 # -------------------------------------------------------------------
-# Global registry of animation object types and interpolation helpers
+# Global registry of animation object types
 # -------------------------------------------------------------------
 
 OBJECT_TYPES = {}
+
+# -------------------------------------------------------------------
+# Helper Functions
+# -------------------------------------------------------------------
 
 def lerp(a, b, t):
     return a + (b - a) * t
 
 def lerp_vec(a, b, t):
     return [lerp(x, y, t) for x, y in zip(a, b)]
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Data Model
-# ──────────────────────────────────────────────────────────────────────────────
 
 def normalize_coords(leds: List[Dict]) -> Tuple[List[Dict], Dict]:
     xs = [l["x"] for l in leds]
@@ -80,6 +78,17 @@ def normalize_coords(leds: List[Dict]) -> Tuple[List[Dict], Dict]:
     transform = {"cx": cx, "cy": cy, "cz": cz, "span": span}
     return normed, transform
 
+def load_leds_from_path(path: str) -> Tuple[List[Dict], List[Dict], np.ndarray, Dict]:
+    with open(path) as f:
+        raw = json.load(f)
+    leds = raw["leds"] if isinstance(raw, dict) and "leds" in raw else raw
+    leds_norm, transform = normalize_coords(leds)
+    positions = np.array([[l["x"], l["y"], l["z"]] for l in leds_norm])
+    return leds, leds_norm, positions, transform
+
+# -------------------------------------------------------------------
+# Data Models
+# -------------------------------------------------------------------
 
 @dataclass
 class AnimColor:
@@ -118,21 +127,9 @@ class AnimColor:
         color_def = AnimColor.CHANNEL_COLORS[idx]
         if color_def is None:
             h = (t % 1.0)
-            r, g, b = colorsys_hsv(h, 1.0, 1.0)
+            r, g, b = colorsys.hsv_to_rgb(h, 1.0, 1.0)
             return r, g, b
         return color_def[0]/255, color_def[1]/255, color_def[2]/255
-
-
-def colorsys_hsv(h, s, v):
-    i = int(h*6); f = h*6-i; p=v*(1-s); q=v*(1-f*s); t=v*(1-(1-f)*s)
-    i%=6
-    if i==0: return v,t,p
-    if i==1: return q,v,p
-    if i==2: return p,v,t
-    if i==3: return p,q,v
-    if i==4: return t,p,v
-    return v,p,q
-
 
 @dataclass
 class AnimObject:
@@ -419,9 +416,9 @@ class SpiralObject(AnimObject):
         sz = cz + ts * h
         ax.plot(sx, sy, sz, color=color, alpha=0.7, linewidth=1.2)
 
-# ──────────────────────────────────────────────────────────────────────────────
+# -------------------------------------------------------------------
 # Keyframe & Animation Track
-# ──────────────────────────────────────────────────────────────────────────────
+# -------------------------------------------------------------------
 
 @dataclass
 class Keyframe:
@@ -556,10 +553,10 @@ class Animation:
             layer_colors = np.clip(layer_colors, 0.0, 1.0)
             composite = composite * (1.0 - coverage[:, None]) + layer_colors
         return np.clip(composite, 0.0, 1.0)
-    
-# ──────────────────────────────────────────────────────────────────────────────
+
+# -------------------------------------------------------------------
 # 3D Viewport
-# ──────────────────────────────────────────────────────────────────────────────
+# -------------------------------------------------------------------
 
 class Viewport3D:
     def __init__(self, parent, app):
@@ -1716,17 +1713,7 @@ class TreeAnimatorApp:
         if not path:
             return
         try:
-            with open(path) as f:
-                raw = json.load(f)
-            if isinstance(raw, dict) and "leds" in raw:
-                leds = raw["leds"]
-            elif isinstance(raw, list):
-                leds = raw
-            else:
-                raise ValueError("Unexpected JSON format. Expected {leds: [...]} or [...]")
-            self.leds_raw = leds
-            self.leds_norm, self.transform = normalize_coords(leds)
-            self.led_positions = np.array([[l["x"], l["y"], l["z"]] for l in self.leds_norm])
+            self.leds, self.leds_norm, self.led_positions, self.transform = load_leds_from_path(path)
             messagebox.showinfo("LEDs Imported",
                                 f"Imported {len(leds)} LEDs.\nCoordinates normalised to [-1,1] space.")
             self.viewport.update()
@@ -1800,12 +1787,7 @@ def main():
     example_path = os.path.join(os.path.dirname(__file__), "corrected.json")
     if os.path.exists(example_path):
         try:
-            with open(example_path) as f:
-                raw = json.load(f)
-            leds = raw["leds"] if isinstance(raw, dict) and "leds" in raw else raw
-            app.leds_raw = leds
-            app.leds_norm, app.transform = normalize_coords(leds)
-            app.led_positions = np.array([[l["x"], l["y"], l["z"]] for l in app.leds_norm])
+            app.leds, app.leds_raw, app.leds_norm, app.led_positions, app.transform = load_leds_from_path(example_path)
             app.viewport.update()
         except Exception:
             pass
