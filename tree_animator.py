@@ -10,6 +10,7 @@ Controls:
   - Right-click + drag on 3D view: pan
   - Scroll wheel: zoom
   - Timeline: click to scrub, drag keyframes
+  - Space: play/pause
 """
 
 import json
@@ -33,6 +34,22 @@ import threading
 import time
 
 # -------------------------------------------------------------------
+# CONFIG CONSTANTS
+# -------------------------------------------------------------------
+
+PLAYBACK_FPS = 30
+
+WIREFRAME_OPACITY = 0.5
+
+THEME = {
+    "bg":        "#1a1a2e",
+    "panel":     "#16213e",
+    "accent":    "#0f3460",
+    "highlight": "#e94560",
+    "text_dim":  "#53d8fb",
+}
+
+# -------------------------------------------------------------------
 # Global registry of animation object types and interpolation helpers
 # -------------------------------------------------------------------
 
@@ -49,11 +66,6 @@ def lerp_vec(a, b, t):
 # ──────────────────────────────────────────────────────────────────────────────
 
 def normalize_coords(leds: List[Dict]) -> Tuple[List[Dict], Dict]:
-    """
-    Normalize LED coordinates to a canonical [-1, 1] cube centred at origin.
-    Returns (normalized_leds, transform_params) so animation objects stored in
-    normalised space work on any physical tree.
-    """
     xs = [l["x"] for l in leds]
     ys = [l["y"] for l in leds]
     zs = [l["z"] for l in leds]
@@ -71,22 +83,18 @@ def normalize_coords(leds: List[Dict]) -> Tuple[List[Dict], Dict]:
 
 @dataclass
 class AnimColor:
-    """Color for an animation object — either a specific RGB or a named channel."""
-    mode: str = "rgb"          # "rgb" or "channel"
+    mode: str = "rgb"
     rgb: List[int] = field(default_factory=lambda: [255, 0, 0])
-    channel: str = "channel1"  # "channel1".."channel6"
+    channel: str = "channel1"
 
-    # Class-level channel definitions (index 0 = channel1)
     CHANNEL_NAMES = ["channel1", "channel2", "channel3", "channel4", "channel5", "channel6"]
-    # Default RGB values for each channel (editable at runtime via class attribute)
-    # No type annotation here — keeps dataclass from treating it as a field
     CHANNEL_COLORS = [
-        [255, 0, 0],      # channel1: red
-        [0, 255, 0],      # channel2: green
-        [0, 0, 255],      # channel3: blue
-        [255, 255, 255],  # channel4: white
-        [255, 153, 25],   # channel5: warm
-        None,             # channel6: rainbow (animated)
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [255, 255, 255],
+        [255, 153, 25],
+        None,
     ]
 
     def to_dict(self):
@@ -101,7 +109,6 @@ class AnimColor:
         return c
 
     def resolve(self, t: float = 0.0) -> Tuple[float, float, float]:
-        """Return (r,g,b) in 0-1 range."""
         if self.mode == "rgb":
             return self.rgb[0]/255, self.rgb[1]/255, self.rgb[2]/255
         try:
@@ -110,7 +117,6 @@ class AnimColor:
             idx = 0
         color_def = AnimColor.CHANNEL_COLORS[idx]
         if color_def is None:
-            # Animated (rainbow) channel
             h = (t % 1.0)
             r, g, b = colorsys_hsv(h, 1.0, 1.0)
             return r, g, b
@@ -130,8 +136,6 @@ def colorsys_hsv(h, s, v):
 
 @dataclass
 class AnimObject:
-    """Base class for animation objects."""
-
     SHAPE = "object"
     DEFAULT_PARAMS = {}
     PARAMS = {}
@@ -158,6 +162,9 @@ class AnimObject:
 
     def get_influenced_leds(self, led_positions: np.ndarray, t: float = 0.0) -> np.ndarray:
         raise NotImplementedError
+
+    def draw_wireframe(self, ax, color: str, alpha: float) -> None:
+        pass
 
     def to_dict(self):
         return {
@@ -204,7 +211,19 @@ class SphereObject(AnimObject):
         brightness[dists <= r] = 1.0
 
         return brightness
-
+    
+    def draw_wireframe(self, ax, color: str, alpha: float):
+        r = self.params.get("radius", 0.2)
+        cx, cy, cz = self.pos
+        for plane in range(3):
+            theta = np.linspace(0, 2*math.pi, 60)
+            if plane == 0:
+                xs = cx + r*np.cos(theta); ys = cy + r*np.sin(theta); zs = np.full(60, cz)
+            elif plane == 1:
+                xs = cx + r*np.cos(theta); ys = np.full(60, cy); zs = cz + r*np.sin(theta)
+            else:
+                xs = np.full(60, cx); ys = cy + r*np.cos(theta); zs = cz + r*np.sin(theta)
+            ax.plot(xs, ys, zs, color=color, alpha=alpha, linewidth=0.8)
 
 @dataclass
 class PlaneObject(AnimObject):
@@ -226,33 +245,57 @@ class PlaneObject(AnimObject):
     def angles_to_normal(yaw_deg: float, pitch_deg: float):
         y = math.radians(yaw_deg)
         p = math.radians(pitch_deg)
-
         nx = math.sin(p) * math.cos(y)
         ny = math.sin(p) * math.sin(y)
         nz = math.cos(p)
-
         return nx, ny, nz
 
     def get_influenced_leds(self, led_positions: np.ndarray, t=0.0) -> np.ndarray:
         p = np.array(self.pos, dtype=float)
-
         nx, ny, nz = PlaneObject.angles_to_normal(
-            self.params["yaw_deg"],
-            self.params["pitch_deg"]
-        )
-
+            self.params["yaw_deg"], self.params["pitch_deg"])
         n = np.array([nx, ny, nz], dtype=float)
         n /= np.linalg.norm(n) + 1e-9
-
         signed = (led_positions - p) @ n
         thick = self.params["thickness"]
-
-        return np.where(
-            (signed <= 0) & (-signed <= thick),
-            1.0,
-            0.0
-        )
-
+        return np.where((signed <= 0) & (-signed <= thick), 1.0, 0.0)
+    
+    def draw_wireframe(self, ax, color: str, alpha: float):
+        nx, ny, nz = PlaneObject.angles_to_normal(
+            self.params.get("yaw_deg", 0.0), self.params.get("pitch_deg", 0.0))
+        n = np.array([nx, ny, nz], dtype=float)
+        norm_n = np.linalg.norm(n)
+        if norm_n < 1e-9:
+            n = np.array([0.0, 0.0, 1.0], dtype=float)
+        else:
+            n = n / norm_n
+        ref = np.array([1.0,0.0,0.0]) if abs(n[0]) < 0.9 else np.array([0.0,1.0,0.0])
+        u = np.cross(n, ref); u /= np.linalg.norm(u)+1e-9
+        v = np.cross(n, u)
+        cx, cy, cz = self.pos
+        s = 0.5
+        corners = [np.array([cx,cy,cz]) + s*( u+v),
+                np.array([cx,cy,cz]) + s*(-u+v),
+                np.array([cx,cy,cz]) + s*(-u-v),
+                np.array([cx,cy,cz]) + s*( u-v),
+                np.array([cx,cy,cz]) + s*( u+v)]
+        c = np.array(corners)
+        ax.plot(c[:,0], c[:,1], c[:,2], color=color, alpha=alpha, linewidth=1)
+        ax.quiver(cx, cy, cz, n[0]*0.3, n[1]*0.3, n[2]*0.3,
+                    color=THEME["highlight"], alpha=0.7, arrow_length_ratio=0.3)
+        yaw_d = self.params.get("yaw_deg", 0.0)
+        yaw_arc = np.linspace(0, math.radians(yaw_d), 20)
+        arc_r = 0.18
+        ax.plot(cx + arc_r*np.cos(yaw_arc), cy + arc_r*np.sin(yaw_arc),
+                    np.full(20, cz), color="#ffcc44", alpha=0.6, linewidth=1.0)
+        pitch_d = self.params.get("pitch_deg", 0.0)
+        pitch_arc = np.linspace(0, math.radians(pitch_d), 20)
+        yaw_r = math.radians(yaw_d)
+        ux, uy = math.cos(yaw_r), math.sin(yaw_r)
+        ax.plot(cx + arc_r*np.sin(pitch_arc)*ux,
+                    cy + arc_r*np.sin(pitch_arc)*uy,
+                    cz + arc_r*np.cos(pitch_arc),
+                    color="#44ffcc", alpha=0.6, linewidth=1.0)
 
 @dataclass
 class ConeObject(AnimObject):
@@ -287,22 +330,36 @@ class ConeObject(AnimObject):
         h = self.params["height"]
         br = self.params["base_radius"]
         f = max(self.params["falloff"], 0.001)
-
         vecs = led_positions - tip
-        # Projection along axis
-        proj = vecs @ axis  # signed distance along cone axis
-        # Radial distance from axis
+        proj = vecs @ axis
         radial = np.sqrt(np.maximum(np.sum(vecs**2, axis=1) - proj**2, 0.0))
-        # Expected radius at this height
         expected_r = np.where((proj >= 0) & (proj <= h), (proj / h) * br, -1.0)
-        # Distance from cone surface
         dist_from_surface = np.where(expected_r >= 0, np.abs(radial - expected_r), 1e9)
         brightness = np.clip(1.0 - dist_from_surface / f, 0.0, 1.0)
-        # Inside the cone
         inside = (proj >= 0) & (proj <= h) & (radial <= expected_r)
         brightness[inside] = 1.0
         return brightness
 
+    def draw_wireframe(self, ax, color: str, alpha: float):
+        cx, cy, cz = self.pos
+        h = self.params.get("height", 0.6)
+        br = self.params.get("base_radius", 0.3)
+        axis = np.array([self.params.get("dir_x",0), self.params.get("dir_y",0), self.params.get("dir_z",-1)], dtype=float)
+        axis /= np.linalg.norm(axis)+1e-9
+        ref = np.array([1,0,0]) if abs(axis[0]) < 0.9 else np.array([0,1,0])
+        u = np.cross(axis, ref); u /= np.linalg.norm(u)+1e-9
+        v = np.cross(axis, u)
+        theta = np.linspace(0, 2*math.pi, 40)
+        base_c = np.array([cx,cy,cz]) + h*axis
+        bx = base_c[0] + br*(np.cos(theta)*u[0] + np.sin(theta)*v[0])
+        by = base_c[1] + br*(np.cos(theta)*u[1] + np.sin(theta)*v[1])
+        bz = base_c[2] + br*(np.cos(theta)*u[2] + np.sin(theta)*v[2])
+        ax.plot(bx, by, bz, color=color, alpha=alpha, linewidth=0.8)
+        for ang in np.linspace(0, 2*math.pi, 8, endpoint=False):
+            ex = base_c[0] + br*(math.cos(ang)*u[0] + math.sin(ang)*v[0])
+            ey = base_c[1] + br*(math.cos(ang)*u[1] + math.sin(ang)*v[1])
+            ez = base_c[2] + br*(math.cos(ang)*u[2] + math.sin(ang)*v[2])
+            ax.plot([cx, ex], [cy, ey], [cz, ez], color=color, alpha=alpha*0.6, linewidth=0.6)
 
 @dataclass
 class SpiralObject(AnimObject):
@@ -334,18 +391,13 @@ class SpiralObject(AnimObject):
         tube_r = self.params["tube_radius"]
         f = max(self.params["falloff"], 0.001)
         phase = np.radians(self.params["phase"])
-
-        # Sample spiral path at many points and find closest
         n_samples = 200
         ts = np.linspace(0, 1, n_samples)
         theta = ts * turns * 2 * math.pi + phase
         sp_x = p[0] + r * np.cos(theta)
         sp_y = p[1] + r * np.sin(theta)
         sp_z = p[2] + ts * h
-        spiral_pts = np.stack([sp_x, sp_y, sp_z], axis=1)  # (n_samples, 3)
-
-        # For each LED, find distance to nearest spiral point
-        led_n = led_positions.shape[0]
+        spiral_pts = np.stack([sp_x, sp_y, sp_z], axis=1)
         dists = np.min(
             np.linalg.norm(led_positions[:, None, :] - spiral_pts[None, :, :], axis=2),
             axis=1
@@ -354,6 +406,18 @@ class SpiralObject(AnimObject):
         brightness[dists <= tube_r] = 1.0
         return brightness
 
+    def draw_wireframe(self, ax, color: str, alpha: float):
+        cx, cy, cz = self.pos
+        r = self.params.get("radius", 0.3)
+        h = self.params.get("height", 0.8)
+        turns = self.params.get("turns", 3.0)
+        phase = np.radians(self.params.get("phase", 0.0))
+        ts = np.linspace(0, 1, 200)
+        theta = ts * turns * 2 * math.pi + phase
+        sx = cx + r * np.cos(theta)
+        sy = cy + r * np.sin(theta)
+        sz = cz + ts * h
+        ax.plot(sx, sy, sz, color=color, alpha=0.7, linewidth=1.2)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Keyframe & Animation Track
@@ -361,8 +425,8 @@ class SpiralObject(AnimObject):
 
 @dataclass
 class Keyframe:
-    time: float            # seconds
-    state: Dict            # snapshot of AnimObject.to_dict() (minus obj_id/name/shape)
+    time: float
+    state: Dict
 
     def to_dict(self):
         return {"time": self.time, "state": self.state}
@@ -379,7 +443,6 @@ class Track:
 
     @staticmethod
     def _clean_float(v):
-        """Treat near-zero floats (e.g. 6.12e-17) as 0.0 per spec."""
         return 0.0 if isinstance(v, float) and abs(v) < 1e-10 else v
 
     def add_keyframe(self, t: float):
@@ -390,13 +453,11 @@ class Track:
             "visible": self.obj.visible,
             "layer": self.obj.layer,
         }
-        # Remove existing keyframe at same time
         self.keyframes = [k for k in self.keyframes if abs(k.time - t) > 1e-4]
         self.keyframes.append(Keyframe(time=t, state=state))
         self.keyframes.sort(key=lambda k: k.time)
 
     def interpolate(self, t: float):
-        """Apply interpolated state to self.obj at time t."""
         if not self.keyframes:
             return
         if t <= self.keyframes[0].time:
@@ -405,7 +466,6 @@ class Track:
         if t >= self.keyframes[-1].time:
             self._apply_state(self.keyframes[-1].state)
             return
-        # Find surrounding keyframes
         for i in range(len(self.keyframes)-1):
             k0, k1 = self.keyframes[i], self.keyframes[i+1]
             if k0.time <= t <= k1.time:
@@ -415,32 +475,21 @@ class Track:
 
     def _interpolate_states(self, s0, s1, alpha):
         self.obj.pos = lerp_vec(s0["pos"], s1["pos"], alpha)
-
         params = {}
-
         keys = set(s0["params"]).union(s1["params"])
-
         for k in keys:
             v0 = s0["params"].get(k, 0.0)
             v1 = s1["params"].get(k, v0)
             params[k] = lerp(v0, v1, alpha)
-
         self.obj.params = params
-
         c0 = s0["color"]
         c1 = s1["color"]
-
         interp_color = {
             "mode": c0["mode"] if alpha < 0.5 else c1["mode"],
             "channel": c0["channel"] if alpha < 0.5 else c1["channel"],
-            "rgb": [
-                int(round(lerp(c0["rgb"][i], c1["rgb"][i], alpha)))
-                for i in range(3)
-            ]
+            "rgb": [int(round(lerp(c0["rgb"][i], c1["rgb"][i], alpha))) for i in range(3)]
         }
-
         self.obj.color = AnimColor.from_dict(interp_color)
-
         self.obj.visible = s0["visible"] if alpha < 0.5 else s1["visible"]
         self.obj.layer = s0["layer"] if alpha < 0.5 else s1["layer"]
 
@@ -468,8 +517,7 @@ class Track:
 @dataclass
 class Animation:
     name: str = "New Animation"
-    duration: float = 5.0    # seconds
-    fps: float = 30.0        # editor-only, not saved to JSON
+    duration: float = 5.0
     tracks: List[Track] = field(default_factory=list)
 
     def to_dict(self):
@@ -484,44 +532,29 @@ class Animation:
         a = Animation()
         a.name = d.get("name", "Animation")
         a.duration = d.get("duration", 5.0)
-        a.fps = 30.0  # always default for editor, never loaded from file
         a.tracks = [Track.from_dict(t) for t in d.get("tracks", [])]
         return a
 
     def get_led_colors(self, t: float, led_positions: np.ndarray) -> np.ndarray:
         n = len(led_positions)
-
         from collections import defaultdict
-
         layers = defaultdict(list)
-
         for track in self.tracks:
             track.interpolate(t)
             obj = track.obj
-
             if obj.visible:
                 layers[obj.layer].append(obj)
-
         composite = np.zeros((n, 3))
-
         for layer in sorted(layers.keys()):
             layer_colors = np.zeros((n, 3))
             coverage = np.zeros(n)
-
             for obj in layers[layer]:
-                brightness = obj.get_influenced_leds(
-                    led_positions,
-                    t / self.duration
-                )
-
+                brightness = obj.get_influenced_leds(led_positions, t / self.duration)
                 rgb = np.array(obj.color.resolve(t / self.duration))
-
                 layer_colors += brightness[:, None] * rgb[None, :]
                 coverage = np.maximum(coverage, brightness)
-
             layer_colors = np.clip(layer_colors, 0.0, 1.0)
             composite = composite * (1.0 - coverage[:, None]) + layer_colors
-
         return np.clip(composite, 0.0, 1.0)
     
 # ──────────────────────────────────────────────────────────────────────────────
@@ -532,22 +565,21 @@ class Viewport3D:
     def __init__(self, parent, app):
         self.app = app
         self.parent = parent
-
-        # 3D view drag state
         self._drag_start = None
         self._azim = -60.0
         self._elev = 25.0
         self._zoom = 1.0
-
         self._build()
 
     def _build(self):
         top_bar = ttk.Frame(self.parent)
         top_bar.pack(fill=tk.X)
-        ttk.Label(top_bar, text="3D Preview", foreground="#53d8fb",
+        ttk.Label(top_bar, text="3D Preview", foreground=THEME["text_dim"],
                 font=("Helvetica", 11, "bold")).pack(side=tk.LEFT, padx=8, pady=4)
-        ttk.Button(top_bar, text="Import LEDs…", command=self.app._import_leds).pack(side=tk.LEFT, padx=4)
-        ttk.Button(top_bar, text="Reset View", command=self._reset).pack(side=tk.LEFT, padx=4)
+
+        # Animation name & duration live here (set up by TreeAnimatorApp after viewport is built)
+        self._info_frame = ttk.Frame(top_bar)
+        self._info_frame.pack(side=tk.LEFT, padx=8)
 
         self.fig = Figure(figsize=(6, 5), facecolor="#404050")
         self.ax = self.fig.add_subplot(111, projection="3d")
@@ -560,7 +592,6 @@ class Viewport3D:
         self.canvas = FigureCanvasTkAgg(self.fig, master=self.parent)
         self.canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
-        # Mouse bindings for rotation / pan / zoom
         self.canvas.mpl_connect("button_press_event", self._on_press)
         self.canvas.mpl_connect("button_release_event", self._on_release)
         self.canvas.mpl_connect("motion_notify_event", self._on_drag)
@@ -585,13 +616,13 @@ class Viewport3D:
             return
         sx, sy, btn = self._drag_start
         dx, dy = event.x - sx, event.y - sy
-        if btn == 1:  # left: rotate
+        if btn == 1:
             self._azim -= dx * 0.4
             self._elev = max(-90, min(90, self._elev + dy * 0.4))
             self.ax.view_init(elev=self._elev, azim=self._azim)
             self._drag_start = (event.x, event.y, btn)
             self.canvas.draw_idle()
-        elif btn == 3:  # right: pan (limited in mpl 3d)
+        elif btn == 3:
             self._drag_start = (event.x, event.y, btn)
 
     def _on_scroll(self, event):
@@ -620,7 +651,6 @@ class Viewport3D:
         self.ax.set_zlim(0, lim * 2)
 
         if self.app.led_positions is None or len(self.app.led_positions) == 0:
-            # Draw placeholder text
             self.ax.text(0, 0, 1, "Import LED coordinates\nto see your tree",
                         color="#555577", ha="center", va="center", fontsize=9)
             self.canvas.draw_idle()
@@ -628,7 +658,6 @@ class Viewport3D:
 
         lp = self.app.led_positions
         colors = self.app.animation.get_led_colors(t, lp)
-        # Off LEDs: dim grey
         off = np.all(colors < 0.02, axis=1)
         on = ~off
 
@@ -639,112 +668,17 @@ class Viewport3D:
             self.ax.scatter(lp[on, 0], lp[on, 1], lp[on, 2],
                             c=colors[on], s=18, alpha=0.95, depthshade=False)
 
-        # Draw selected object wireframe
-        if self.app.selected_track_idx is not None and self.app.selected_track_idx < len(self.app.animation.tracks):
-            track = self.app.animation.tracks[self.app.selected_track_idx]
-            track.interpolate(t)
-            self._draw_object_wireframe(track.obj)
+        # Draw wireframe for ALL selected tracks (feature 3)
+        for i, track in enumerate(self.app.animation.tracks):
+            if i == self.app.selected_track_idx:
+                track.interpolate(t)
+                self._draw_object_wireframe(track.obj)
 
         self.canvas.draw_idle()
 
     def _draw_object_wireframe(self, obj: AnimObject):
-        """Draw a visual helper for the selected animation object."""
-        color = "#53d8fb"
-        alpha = 0.5
-        if obj.shape == "sphere":
-            r = obj.params.get("radius", 0.2)
-            cx, cy, cz = obj.pos
-            u = np.linspace(0, 2*math.pi, 30)
-            v = np.linspace(0, math.pi, 15)
-            # Just draw 3 circles
-            for plane in range(3):
-                theta = np.linspace(0, 2*math.pi, 60)
-                if plane == 0:
-                    xs = cx + r*np.cos(theta); ys = cy + r*np.sin(theta); zs = np.full(60, cz)
-                elif plane == 1:
-                    xs = cx + r*np.cos(theta); ys = np.full(60, cy); zs = cz + r*np.sin(theta)
-                else:
-                    xs = np.full(60, cx); ys = cy + r*np.cos(theta); zs = cz + r*np.sin(theta)
-                self.ax.plot(xs, ys, zs, color=color, alpha=alpha, linewidth=0.8)
-
-        elif obj.shape == "plane":
-            # Draw a rectangle representing the plane
-            nx, ny, nz = PlaneObject.angles_to_normal(
-                obj.params.get("yaw_deg", 0.0), obj.params.get("pitch_deg", 0.0))
-            n = np.array([nx, ny, nz], dtype=float)
-            norm_n = np.linalg.norm(n)
-            if norm_n < 1e-9:
-                n = np.array([0.0, 0.0, 1.0], dtype=float)
-            else:
-                n = n / norm_n
-            # Find two perpendicular vectors
-            ref = np.array([1.0,0.0,0.0]) if abs(n[0]) < 0.9 else np.array([0.0,1.0,0.0])
-            u = np.cross(n, ref); u /= np.linalg.norm(u)+1e-9
-            v = np.cross(n, u)
-            cx, cy, cz = obj.pos
-            s = 0.5
-            corners = [np.array([cx,cy,cz]) + s*( u+v),
-                    np.array([cx,cy,cz]) + s*(-u+v),
-                    np.array([cx,cy,cz]) + s*(-u-v),
-                    np.array([cx,cy,cz]) + s*( u-v),
-                    np.array([cx,cy,cz]) + s*( u+v)]
-            c = np.array(corners)
-            self.ax.plot(c[:,0], c[:,1], c[:,2], color=color, alpha=alpha, linewidth=1)
-            # Draw normal arrow
-            self.ax.quiver(cx, cy, cz, n[0]*0.3, n[1]*0.3, n[2]*0.3,
-                        color="#e94560", alpha=0.7, arrow_length_ratio=0.3)
-            # Draw yaw arc (in XY plane at plane centre)
-            yaw_d = obj.params.get("yaw_deg", 0.0)
-            yaw_arc = np.linspace(0, math.radians(yaw_d), 20)
-            arc_r = 0.18
-            self.ax.plot(cx + arc_r*np.cos(yaw_arc), cy + arc_r*np.sin(yaw_arc),
-                        np.full(20, cz), color="#ffcc44", alpha=0.6, linewidth=1.0)
-            # Draw pitch arc (in the plane defined by yaw direction and Z)
-            pitch_d = obj.params.get("pitch_deg", 0.0)
-            pitch_arc = np.linspace(0, math.radians(pitch_d), 20)
-            yaw_r = math.radians(yaw_d)
-            ux, uy = math.cos(yaw_r), math.sin(yaw_r)
-            self.ax.plot(cx + arc_r*np.sin(pitch_arc)*ux,
-                        cy + arc_r*np.sin(pitch_arc)*uy,
-                        cz + arc_r*np.cos(pitch_arc),
-                        color="#44ffcc", alpha=0.6, linewidth=1.0)
-
-        elif obj.shape == "cone":
-            cx, cy, cz = obj.pos
-            h = obj.params.get("height", 0.6)
-            br = obj.params.get("base_radius", 0.3)
-            axis = np.array([obj.params.get("dir_x",0), obj.params.get("dir_y",0), obj.params.get("dir_z",-1)], dtype=float)
-            axis /= np.linalg.norm(axis)+1e-9
-            # Base circle
-            ref = np.array([1,0,0]) if abs(axis[0]) < 0.9 else np.array([0,1,0])
-            u = np.cross(axis, ref); u /= np.linalg.norm(u)+1e-9
-            v = np.cross(axis, u)
-            theta = np.linspace(0, 2*math.pi, 40)
-            base_c = np.array([cx,cy,cz]) + h*axis
-            bx = base_c[0] + br*(np.cos(theta)*u[0] + np.sin(theta)*v[0])
-            by = base_c[1] + br*(np.cos(theta)*u[1] + np.sin(theta)*v[1])
-            bz = base_c[2] + br*(np.cos(theta)*u[2] + np.sin(theta)*v[2])
-            self.ax.plot(bx, by, bz, color=color, alpha=alpha, linewidth=0.8)
-            # Lines from tip to base
-            for ang in np.linspace(0, 2*math.pi, 8, endpoint=False):
-                ex = base_c[0] + br*(math.cos(ang)*u[0] + math.sin(ang)*v[0])
-                ey = base_c[1] + br*(math.cos(ang)*u[1] + math.sin(ang)*v[1])
-                ez = base_c[2] + br*(math.cos(ang)*u[2] + math.sin(ang)*v[2])
-                self.ax.plot([cx, ex], [cy, ey], [cz, ez], color=color, alpha=alpha*0.6, linewidth=0.6)
-
-        elif obj.shape == "spiral":
-            cx, cy, cz = obj.pos
-            r = obj.params.get("radius", 0.3)
-            h = obj.params.get("height", 0.8)
-            turns = obj.params.get("turns", 3.0)
-            phase = np.radians(obj.params.get("phase", 0.0))
-            ts = np.linspace(0, 1, 200)
-            theta = ts * turns * 2 * math.pi + phase
-            sx = cx + r * np.cos(theta)
-            sy = cy + r * np.sin(theta)
-            sz = cz + ts * h
-            self.ax.plot(sx, sy, sz, color=color, alpha=0.7, linewidth=1.2)
-
+        obj.draw_wireframe(self.ax, THEME["text_dim"], WIREFRAME_OPACITY)
+            
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Main Application
@@ -753,11 +687,10 @@ class Viewport3D:
 class TreeAnimatorApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("🎄 Christmas Tree LED Animation Editor")
+        self.root.title("Christmas Tree LED Animation Editor")
         self.root.geometry("1400x900")
-        self.root.configure(bg="#1a1a2e")
+        self.root.configure(bg=THEME["bg"])
 
-        # State
         self.leds_raw: List[Dict] = []
         self.leds_norm: List[Dict] = []
         self.led_positions: Optional[np.ndarray] = None
@@ -772,34 +705,43 @@ class TreeAnimatorApp:
         self._build_ui()
         self.viewport.update()
 
+        # Bind spacebar for play/pause (feature 5)
+        self.root.bind("<space>", self._on_space_key)
+
+    def _on_space_key(self, event):
+        self._toggle_play()
+
+    def _reset_viewport(self):
+        self.viewport._reset()
+
     # ── UI Construction ────────────────────────────────────────────────────────
 
     def _build_ui(self):
         style = ttk.Style()
         style.theme_use("clam")
-        style.configure(".", background="#1a1a2e", foreground="#e0e0ff",
-                        fieldbackground="#16213e", selectbackground="#0f3460",
+        style.configure(".", background=THEME["bg"], foreground="#e0e0ff",
+                        fieldbackground=THEME["panel"], selectbackground=THEME["accent"],
                         selectforeground="white")
-        style.configure("TFrame", background="#1a1a2e")
-        style.configure("TLabel", background="#1a1a2e", foreground="#e0e0ff")
-        style.configure("TButton", background="#0f3460", foreground="white",
+        style.configure("TFrame", background=THEME["bg"])
+        style.configure("TLabel", background=THEME["bg"], foreground="#e0e0ff")
+        style.configure("TButton", background=THEME["accent"], foreground="white",
                         borderwidth=0, focuscolor="none")
-        style.map("TButton", background=[("active", "#e94560")])
-        style.configure("TLabelframe", background="#1a1a2e", foreground="#53d8fb",
-                        bordercolor="#0f3460")
-        style.configure("TLabelframe.Label", background="#1a1a2e", foreground="#53d8fb")
-        style.configure("TCombobox", fieldbackground="#16213e", background="#16213e",
+        style.map("TButton", background=[("active", THEME["highlight"])])
+        style.configure("TLabelframe", background=THEME["bg"], foreground=THEME["text_dim"],
+                        bordercolor=THEME["accent"])
+        style.configure("TLabelframe.Label", background=THEME["bg"], foreground=THEME["text_dim"])
+        style.configure("TCombobox", fieldbackground=THEME["panel"], background=THEME["panel"],
                         foreground="white")
-        style.configure("TScale", background="#1a1a2e", troughcolor="#16213e")
-        style.configure("TCheckbutton", background="#1a1a2e", foreground="#e0e0ff")
-        style.configure("Treeview", background="#16213e", foreground="#e0e0ff",
-                        fieldbackground="#16213e", rowheight=24)
-        style.configure("Treeview.Heading", background="#0f3460", foreground="#53d8fb")
+        style.configure("TScale", background=THEME["bg"], troughcolor=THEME["panel"])
+        style.configure("TCheckbutton", background=THEME["bg"], foreground="#e0e0ff")
+        style.configure("Treeview", background=THEME["panel"], foreground="#e0e0ff",
+                        fieldbackground=THEME["panel"], rowheight=24)
+        style.configure("Treeview.Heading", background=THEME["accent"], foreground=THEME["text_dim"])
 
         # ── Menu bar ──
-        menubar = tk.Menu(self.root, bg="#0f3460", fg="white",
-                          activebackground="#e94560", activeforeground="white")
-        fm = tk.Menu(menubar, tearoff=0, bg="#16213e", fg="white")
+        menubar = tk.Menu(self.root, bg=THEME["accent"], fg="white",
+                          activebackground=THEME["highlight"], activeforeground="white")
+        fm = tk.Menu(menubar, tearoff=0, bg=THEME["panel"], fg="white")
         fm.add_command(label="New Animation", command=self._new_animation)
         fm.add_command(label="Open Animation…", command=self._open_animation)
         fm.add_command(label="Save Animation", command=self._save_animation)
@@ -809,131 +751,147 @@ class TreeAnimatorApp:
         fm.add_separator()
         fm.add_command(label="Quit", command=self.root.quit)
         menubar.add_cascade(label="File", menu=fm)
+
+        # View menu with viewport controls
+        vm = tk.Menu(menubar, tearoff=0, bg=THEME["panel"], fg="white")
+        vm.add_command(label="Import LED Coordinates…", command=self._import_leds)
+        vm.add_command(label="Reset View", command=self._reset_viewport)
+        menubar.add_cascade(label="View", menu=vm)
+
         self.root.config(menu=menubar)
 
-        # ── Main layout: left panel | 3D view | right panel ──
-        self.paned = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
+        # ── Main layout ──
+        top_area = ttk.Frame(self.root)
+        top_area.pack(fill=tk.BOTH, expand=True)
+
+        self.paned = ttk.PanedWindow(top_area, orient=tk.HORIZONTAL)
         self.paned.pack(fill=tk.BOTH, expand=True)
 
-        # Left panel: tracks + timeline
-        left = ttk.Frame(self.paned, width=320)
-        left.pack_propagate(False)
-        self.paned.add(left, weight=0)
-
-        # Centre: 3D view
+        # Centre: 3D view (no left panel anymore — feature 1)
         centre = ttk.Frame(self.paned)
         self.paned.add(centre, weight=3)
 
-        # Right panel: object properties
-        right = ttk.Frame(self.paned, width=300)
+        # Right panel: object properties (was right, now has track list too — feature 1)
+        right = ttk.Frame(self.paned, width=320)
         right.pack_propagate(False)
         self.paned.add(right, weight=0)
 
-        self._build_left_panel(left)
         self.viewport = Viewport3D(centre, self)
+        self._build_viewport_info_bar()
         self._build_right_panel(right)
 
-    # ── Left Panel ─────────────────────────────────────────────────────────────
+        # ── Full-width bottom timeline ──
+        self._build_bottom_timeline(self.root)
 
-    def _build_left_panel(self, parent):
-        # Animation settings
-        anim_frame = ttk.LabelFrame(parent, text="Animation", padding=6)
-        anim_frame.pack(fill=tk.X, padx=6, pady=4)
-
-        r = 0
-        ttk.Label(anim_frame, text="Name:").grid(row=r, column=0, sticky="w")
+    def _build_viewport_info_bar(self):
+        """Populate the info frame in the 3D viewport top bar with Name + Duration."""
+        f = self.viewport._info_frame
+        ttk.Label(f, text="│", foreground="#445566").pack(side=tk.LEFT, padx=4)
+        ttk.Label(f, text="Name:", foreground="#8899cc",
+                  font=("Helvetica", 8)).pack(side=tk.LEFT)
         self.anim_name_var = tk.StringVar(value=self.animation.name)
-        e = ttk.Entry(anim_frame, textvariable=self.anim_name_var, width=18)
-        e.grid(row=r, column=1, padx=4)
+        tk.Entry(f, textvariable=self.anim_name_var, width=14,
+                 bg=THEME["panel"], fg="white", insertbackground="white",
+                 relief=tk.FLAT, font=("Helvetica", 9)).pack(side=tk.LEFT, padx=(2, 6))
         self.anim_name_var.trace_add("write", lambda *_: setattr(self.animation, "name", self.anim_name_var.get()))
-        r += 1
 
-        ttk.Label(anim_frame, text="Duration (s):").grid(row=r, column=0, sticky="w")
+        ttk.Label(f, text="Duration:", foreground="#8899cc",
+                  font=("Helvetica", 8)).pack(side=tk.LEFT)
         self.duration_var = tk.DoubleVar(value=self.animation.duration)
-        ttk.Spinbox(anim_frame, from_=0.5, to=120, increment=0.5,
-                    textvariable=self.duration_var, width=8,
-                    command=self._on_duration_change).grid(row=r, column=1, padx=4)
+        tk.Spinbox(f, from_=0.5, to=120, increment=0.5,
+                   textvariable=self.duration_var, width=5,
+                   bg=THEME["panel"], fg="white", insertbackground="white",
+                   buttonbackground=THEME["accent"], relief=tk.FLAT,
+                   font=("Helvetica", 9),
+                   command=self._on_duration_change).pack(side=tk.LEFT, padx=(2, 2))
         self.duration_var.trace_add("write", lambda *_: self._on_duration_change())
-        r += 1
+        ttk.Label(f, text="s", foreground="#8899cc",
+                  font=("Helvetica", 8)).pack(side=tk.LEFT)
 
-        # Track list
-        tracks_frame = ttk.LabelFrame(parent, text="Animation Objects", padding=6)
-        tracks_frame.pack(fill=tk.BOTH, expand=True, padx=6, pady=4)
-
-        btn_row = ttk.Frame(tracks_frame)
-        btn_row.pack(fill=tk.X, pady=(0,4))
-        ttk.Button(btn_row, text="+ Sphere",  command=lambda: self._add_object("sphere")).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row, text="+ Plane",   command=lambda: self._add_object("plane")).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row, text="+ Cone",    command=lambda: self._add_object("cone")).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row, text="+ Spiral",  command=lambda: self._add_object("spiral")).pack(side=tk.LEFT, padx=2)
-
-        self.track_listbox = tk.Listbox(tracks_frame, bg="#16213e", fg="#e0e0ff",
-                                         selectbackground="#0f3460", selectforeground="#ffffff",
-                                         activestyle="none", exportselection=False,
-                                         height=8)
-        self.track_listbox.pack(fill=tk.BOTH, expand=True)
-        self.track_listbox.bind("<<ListboxSelect>>", self._on_track_select)
-
-        btn_row2 = ttk.Frame(tracks_frame)
-        btn_row2.pack(fill=tk.X, pady=(4,0))
-        ttk.Button(btn_row2, text="Delete Selected", command=self._delete_selected_track).pack(side=tk.LEFT, padx=2)
-        ttk.Button(btn_row2, text="Duplicate", command=self._duplicate_track).pack(side=tk.LEFT, padx=2)
-
-        # Timeline + playback
-        timeline_frame = ttk.LabelFrame(parent, text="Timeline", padding=6)
-        timeline_frame.pack(fill=tk.X, padx=6, pady=4)
-
-        # Playback controls
-        ctrl = ttk.Frame(timeline_frame)
-        ctrl.pack(fill=tk.X)
-        self.play_btn = ttk.Button(ctrl, text="▶ Play", command=self._toggle_play, width=9)
-        self.play_btn.pack(side=tk.LEFT, padx=2)
-        ttk.Button(ctrl, text="⏮ Reset", command=self._reset_playback, width=8).pack(side=tk.LEFT, padx=2)
-        ttk.Button(ctrl, text="⌨ Add KF", command=self._add_keyframe, width=8).pack(side=tk.LEFT, padx=2)
-
-        # Time slider
-        self.time_var = tk.DoubleVar(value=0.0)
-        self.time_slider = ttk.Scale(timeline_frame, from_=0, to=self.animation.duration,
-                                      variable=self.time_var, orient=tk.HORIZONTAL,
-                                      command=self._on_time_slider)
-        self.time_slider.pack(fill=tk.X, pady=4)
-
-        self.time_label = ttk.Label(timeline_frame, text="0.00 s")
-        self.time_label.pack()
-
-        # Keyframe list for selected track
-        kf_frame = ttk.LabelFrame(parent, text="Keyframes (selected object)", padding=4)
-        kf_frame.pack(fill=tk.BOTH, expand=True, padx=6, pady=4)
-
-        self.kf_listbox = tk.Listbox(kf_frame, bg="#16213e", fg="#e0e0ff",
-                                      selectbackground="#0f3460", activestyle="none", height=6)
-        self.kf_listbox.pack(fill=tk.BOTH, expand=True)
-        self.kf_listbox.bind("<<ListboxSelect>>", self._on_kf_select)
-        ttk.Button(kf_frame, text="Delete Keyframe", command=self._delete_keyframe).pack(pady=2)
-
-    # ── Right Panel: Properties ────────────────────────────────────────────────
+    # ── Right Panel ───────────────────────────────────────────────────────────
 
     def _build_right_panel(self, parent):
-        ttk.Label(parent, text="Object Properties", foreground="#53d8fb",
-                  font=("Helvetica", 11, "bold")).pack(pady=6)
+        # ── Object Properties section only — track list moved to timeline ──
+        ttk.Label(parent, text="Object Properties", foreground=THEME["text_dim"],
+                  font=("Helvetica", 10, "bold")).pack(pady=(6, 2))
 
         self.props_notebook = ttk.Notebook(parent)
         self.props_notebook.pack(fill=tk.BOTH, expand=True, padx=4)
 
-        # ── General tab ──
         gen_tab = ttk.Frame(self.props_notebook)
         self.props_notebook.add(gen_tab, text="General")
         self._build_general_props(gen_tab)
 
-        # ── Shape tab ──
         shape_tab = ttk.Frame(self.props_notebook)
         self.props_notebook.add(shape_tab, text="Shape")
         self._build_shape_props(shape_tab)
 
-        # ── Color tab ──
         color_tab = ttk.Frame(self.props_notebook)
         self.props_notebook.add(color_tab, text="Color")
         self._build_color_props(color_tab)
+
+    def _show_add_object_menu(self, event=None):
+        """Show dropdown menu for adding object types (feature 2)."""
+        menu = tk.Menu(self.root, tearoff=0, bg=THEME["panel"], fg="white",
+                       activebackground=THEME["highlight"], activeforeground="white")
+        menu.add_command(label="◯  Sphere",  command=lambda: self._add_object("sphere"))
+        menu.add_command(label="▬  Plane",   command=lambda: self._add_object("plane"))
+        menu.add_command(label="△  Cone",    command=lambda: self._add_object("cone"))
+        menu.add_command(label="〜  Spiral", command=lambda: self._add_object("spiral"))
+        if event is not None:
+            menu.tk_popup(event.x_root, event.y_root)
+        elif hasattr(self, "_add_object_btn") and self._add_object_btn.winfo_exists():
+            btn = self._add_object_btn
+            menu.tk_popup(btn.winfo_rootx(), btn.winfo_rooty() + btn.winfo_height())
+        else:
+            menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+
+    def _show_track_context_menu(self, x, y, track_idx):
+        """Show track operations context menu (feature 4)."""
+        menu = tk.Menu(self.root, tearoff=0, bg=THEME["panel"], fg="white",
+                       activebackground=THEME["highlight"], activeforeground="white")
+        track = self.animation.tracks[track_idx]
+        menu.add_command(label=f"Track: {track.obj.obj_id}", state="disabled")
+        menu.add_separator()
+        menu.add_command(label="✎  Rename…",        command=lambda: self._rename_track(track_idx))
+        menu.add_command(label="⧉  Duplicate",       command=lambda: self._duplicate_track_idx(track_idx))
+        menu.add_separator()
+        vis_label = "🚫  Hide" if track.obj.visible else "👁  Show"
+        menu.add_command(label=vis_label, command=lambda: self._toggle_track_visibility(track_idx))
+        menu.add_separator()
+        menu.add_command(label="⌨  Add Keyframe Here", command=self._add_keyframe)
+        menu.add_separator()
+        menu.add_command(label="🗑  Delete",            command=lambda: self._delete_track_idx(track_idx),
+                         foreground=THEME["highlight"])
+        menu.tk_popup(x, y)
+
+    def _rename_track(self, track_idx):
+        track = self.animation.tracks[track_idx]
+        win = tk.Toplevel(self.root)
+        win.title("Rename Track")
+        win.configure(bg=THEME["bg"])
+        win.resizable(False, False)
+        win.grab_set()
+        ttk.Label(win, text="New name:").pack(padx=12, pady=(12, 4))
+        var = tk.StringVar(value=track.obj.obj_id)
+        entry = ttk.Entry(win, textvariable=var, width=22)
+        entry.pack(padx=12, pady=4)
+        entry.select_range(0, tk.END)
+        entry.focus()
+        def apply():
+            track.obj.obj_id = var.get()
+            self._refresh_track_list()
+            self._refresh_kf_list()
+            win.destroy()
+        ttk.Button(win, text="OK", command=apply).pack(pady=(4, 12))
+        win.bind("<Return>", lambda e: apply())
+
+    def _toggle_track_visibility(self, track_idx):
+        track = self.animation.tracks[track_idx]
+        track.obj.visible = not track.obj.visible
+        self._refresh_track_list()
+        if not self.is_playing:
+            self.viewport.update()
 
     def _build_general_props(self, parent):
         f = ttk.Frame(parent, padding=8)
@@ -964,8 +922,7 @@ class TreeAnimatorApp:
         ttk.Scale(f, from_=0, to=3, variable=self.pos_z_var,
                   orient=tk.HORIZONTAL, command=self._on_obj_change, length=140).grid(row=4, column=1)
 
-        # Display readouts
-        self.pos_label = ttk.Label(f, text="(0.00, 0.00, 0.50)", foreground="#53d8fb")
+        self.pos_label = ttk.Label(f, text="(0.00, 0.00, 0.50)", foreground=THEME["text_dim"])
         self.pos_label.grid(row=5, column=0, columnspan=2, pady=4)
 
         ttk.Button(f, text="Set Keyframe Here", command=self._add_keyframe).grid(
@@ -1000,7 +957,7 @@ class TreeAnimatorApp:
 
         shape = obj.shape
         ttk.Label(self.shape_frame, text=f"Shape: {shape.title()}",
-                  foreground="#53d8fb", font=("Helvetica", 10, "bold")).pack(pady=4)
+                  foreground=THEME["text_dim"], font=("Helvetica", 10, "bold")).pack(pady=4)
 
         pf = ttk.Frame(self.shape_frame)
         pf.pack(fill=tk.X)
@@ -1051,34 +1008,238 @@ class TreeAnimatorApp:
 
         ttk.Button(f, text="Apply Color", command=self._apply_color).pack(pady=8)
 
+    # ── Bottom Timeline (feature 5: playback controls in header) ──────────────
+
+    def _build_bottom_timeline(self, parent):
+        self._kf_drag_idx = None
+        self._kf_selected_idx = None
+        self._kf_drag_track_idx = None
+
+        self._tl_view_start = 0.0
+        self._tl_view_span  = None
+
+        self._tl_resize_drag_y    = None
+        self._tl_resize_drag_h    = None
+
+        self._tl_track_height       = 28
+        self._tl_ruler_height       = 22
+        self._tl_label_width        = 120
+        self._tl_handle_height      = 6
+        self._tl_default_track_rows = 4
+        self._tl_min_height         = self._tl_track_height
+        self._tl_max_height         = self._tl_track_height * 16
+
+        self._tl_outer = ttk.Frame(parent, relief=tk.FLAT)
+        self._tl_outer.pack(fill=tk.X, side=tk.BOTTOM)
+
+        # ── Resize handle ──
+        handle = tk.Frame(self._tl_outer, bg="#2a2a4a",
+                          height=self._tl_handle_height, cursor="sb_v_double_arrow")
+        handle.pack(fill=tk.X)
+        handle.pack_propagate(False)
+        handle.bind("<ButtonPress-1>",  self._tl_handle_press)
+        handle.bind("<B1-Motion>",       self._tl_handle_drag)
+        handle.bind("<ButtonRelease-1>", self._tl_handle_release)
+        self._tl_handle_frame = handle
+
+        # ── Header bar with playback controls (feature 5) ──
+        hdr = tk.Frame(self._tl_outer, bg=THEME["accent"], height=36)
+        hdr.pack(fill=tk.X)
+        hdr.pack_propagate(False)
+
+        tk.Label(hdr, text="TIMELINE", bg=THEME["accent"], fg=THEME["text_dim"],
+                 font=("Helvetica", 9, "bold")).pack(side=tk.LEFT, padx=8)
+
+        # Playback controls in timeline header
+        self.play_btn = tk.Button(hdr, text="▶", bg=THEME["accent"], fg="white",
+                                   activebackground=THEME["highlight"], activeforeground="white",
+                                   bd=0, padx=6, pady=2, font=("Helvetica", 11),
+                                   command=self._toggle_play, cursor="hand2")
+        self.play_btn.pack(side=tk.LEFT, padx=2)
+
+        tk.Button(hdr, text="⏮", bg=THEME["accent"], fg="white",
+                  activebackground=THEME["highlight"], activeforeground="white",
+                  bd=0, padx=6, pady=2, font=("Helvetica", 11),
+                  command=self._reset_playback, cursor="hand2").pack(side=tk.LEFT, padx=2)
+
+        tk.Button(hdr, text="⌨ KF", bg=THEME["accent"], fg="white",
+                  activebackground=THEME["highlight"], activeforeground="white",
+                  bd=0, padx=6, pady=2, font=("Helvetica", 9),
+                  command=self._add_keyframe, cursor="hand2").pack(side=tk.LEFT, padx=4)
+
+        # Add Object button in timeline header
+        self._add_object_btn = tk.Button(hdr, text="＋ Object ▾", bg=THEME["accent"], fg="white",
+                                          activebackground=THEME["highlight"], activeforeground="white",
+                                          bd=0, padx=6, pady=2, font=("Helvetica", 9),
+                                          command=self._show_add_object_menu, cursor="hand2")
+        self._add_object_btn.pack(side=tk.LEFT, padx=4)
+
+        tk.Label(hdr, text="│", bg=THEME["accent"], fg="#445566").pack(side=tk.LEFT, padx=4)
+
+        self._kf_time_label = tk.Label(hdr, text="", bg=THEME["accent"],
+                                       fg=THEME["highlight"], font=("Helvetica", 9))
+        self._kf_time_label.pack(side=tk.LEFT, padx=6)
+
+        self.time_label = tk.Label(hdr, text="0.00 s", bg=THEME["accent"],
+                                   fg=THEME["text_dim"], font=("Helvetica", 9))
+        self.time_label.pack(side=tk.LEFT, padx=2)
+
+        tk.Label(hdr, text="Space: play/pause  |  Shift+scroll: zoom", bg=THEME["accent"],
+                 fg="#445566", font=("Helvetica", 7)).pack(side=tk.LEFT, padx=8)
+
+        ttk.Button(hdr, text="Fit", command=self._tl_zoom_fit).pack(side=tk.RIGHT, padx=2, pady=4)
+        ttk.Button(hdr, text="Del KF", command=self._delete_keyframe).pack(side=tk.RIGHT, padx=4, pady=4)
+
+        # Right-click on empty timeline area to add objects (feature 2)
+        # ── Ruler ──
+        self.kf_ruler_canvas = tk.Canvas(self._tl_outer, bg=THEME["accent"],
+                                         height=self._tl_ruler_height,
+                                         highlightthickness=0)
+        self.kf_ruler_canvas.pack(fill=tk.X, expand=False)
+        self.kf_ruler_canvas.bind("<Configure>",     lambda e: self._refresh_kf_list())
+        self.kf_ruler_canvas.bind("<ButtonPress-1>", self._kf_ruler_press)
+        self.kf_ruler_canvas.bind("<B1-Motion>",     self._kf_ruler_press)
+        self.kf_ruler_canvas.bind("<MouseWheel>",    self._tl_on_scroll)
+        self.kf_ruler_canvas.bind("<Button-4>",      self._tl_on_scroll)
+        self.kf_ruler_canvas.bind("<Button-5>",      self._tl_on_scroll)
+
+        # ── Scrollable track area ──
+        track_area = tk.Frame(self._tl_outer, bg=THEME["bg"])
+        track_area.pack(fill=tk.X, expand=False)
+
+        self._tl_scrollbar = tk.Scrollbar(track_area, orient=tk.VERTICAL,
+                                           bg=THEME["panel"], troughcolor=THEME["bg"],
+                                           activebackground=THEME["highlight"])
+        self._tl_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        init_h = self._tl_track_height * self._tl_default_track_rows
+        self.kf_canvas = tk.Canvas(track_area, bg=THEME["bg"],
+                                   height=init_h,
+                                   highlightthickness=0,
+                                   yscrollcommand=self._tl_scrollbar.set)
+        self.kf_canvas.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self._tl_scrollbar.config(command=self.kf_canvas.yview)
+
+        self.kf_canvas.bind("<ButtonPress-1>",   self._kf_canvas_press)
+        self.kf_canvas.bind("<B1-Motion>",        self._kf_canvas_drag)
+        self.kf_canvas.bind("<ButtonRelease-1>",  self._kf_canvas_release)
+        self.kf_canvas.bind("<Configure>",        lambda e: self._refresh_kf_list())
+        self.kf_canvas.bind("<MouseWheel>",       self._tl_on_scroll)
+        self.kf_canvas.bind("<Button-4>",         self._tl_on_scroll)
+        self.kf_canvas.bind("<Button-5>",         self._tl_on_scroll)
+        # Right-click on timeline canvas (feature 2 & 4)
+        self.kf_canvas.bind("<Button-3>",         self._kf_canvas_rightclick)
+
+    # ── Timeline right-click (feature 2 & 4) ──────────────────────────────────
+
+    def _kf_canvas_rightclick(self, event):
+        lw = self._tl_label_width
+        ti = self._kf_canvas_y_to_track(event.y)
+
+        if event.x < lw:
+            # Clicked in label area — no useful action
+            return
+
+        if ti is not None:
+            # Right-click on an existing track row — select it then show context menu
+            if ti != self.selected_track_idx:
+                self.selected_track_idx = ti
+                self._refresh_props()
+            self._show_track_context_menu(event.x_root, event.y_root, ti)
+        else:
+            # Right-click on empty timeline area — show add object menu (feature 2)
+            self._show_add_object_menu_at(event.x_root, event.y_root)
+
+    def _show_add_object_menu_at(self, x, y):
+        """Show add-object menu at specific screen coordinates (feature 2)."""
+        menu = tk.Menu(self.root, tearoff=0, bg=THEME["panel"], fg="white",
+                       activebackground=THEME["highlight"], activeforeground="white")
+        menu.add_command(label="Add Object…", state="disabled")
+        menu.add_separator()
+        menu.add_command(label="◯  Sphere",  command=lambda: self._add_object("sphere"))
+        menu.add_command(label="▬  Plane",   command=lambda: self._add_object("plane"))
+        menu.add_command(label="△  Cone",    command=lambda: self._add_object("cone"))
+        menu.add_command(label="〜  Spiral", command=lambda: self._add_object("spiral"))
+        menu.tk_popup(x, y)
+
+    # ── Timeline resize handle ──────────────────────────────────────────────────
+
+    def _tl_handle_press(self, event):
+        self._tl_resize_drag_y = event.y_root
+        self._tl_resize_drag_h = self.kf_canvas.winfo_height()
+
+    def _tl_handle_drag(self, event):
+        if self._tl_resize_drag_y is None:
+            return
+        dy = self._tl_resize_drag_y - event.y_root
+        new_h = max(self._tl_min_height,
+                    min(self._tl_max_height, self._tl_resize_drag_h + dy))
+        self.kf_canvas.configure(height=int(new_h))
+
+    def _tl_handle_release(self, event):
+        self._tl_resize_drag_y = None
+        self._tl_resize_drag_h = None
+
+    # ── Timeline zoom helpers ───────────────────────────────────────────────────
+
+    def _tl_zoom_fit(self):
+        self._tl_view_start = 0.0
+        self._tl_view_span  = None
+        self._refresh_kf_list()
+
+    def _tl_get_span(self):
+        if self._tl_view_span is None:
+            return max(self.animation.duration, 0.001)
+        return self._tl_view_span
+
+    def _tl_on_scroll(self, event):
+        shift = bool(event.state & 0x0001)
+        if event.num == 4:
+            delta = 1
+        elif event.num == 5:
+            delta = -1
+        else:
+            delta = int(event.delta / 120) if event.delta else 0
+
+        if shift:
+            lw  = self._tl_label_width
+            rw  = max(self.kf_canvas.winfo_width() - lw, 1)
+            cur_span = self._tl_get_span()
+            factor = 0.8 if delta > 0 else 1.25
+            new_span = max(0.1, min(self.animation.duration * 4, cur_span * factor))
+            try:
+                cx = event.x
+            except AttributeError:
+                cx = rw // 2 + lw
+            frac = max(0.0, min(1.0, (cx - lw) / rw))
+            t_at_cursor = self._tl_view_start + frac * cur_span
+            self._tl_view_start = t_at_cursor - frac * new_span
+            self._tl_view_span  = new_span
+            dur = max(self.animation.duration, 0.001)
+            if self._tl_view_start < 0:
+                self._tl_view_start = 0.0
+            if self._tl_view_start + new_span > dur * 1.05:
+                self._tl_view_start = max(0.0, dur * 1.05 - new_span)
+            self._refresh_kf_list()
+        else:
+            self.kf_canvas.yview_scroll(-delta, "units")
+
     # ── Event Handlers ─────────────────────────────────────────────────────────
 
     def _on_duration_change(self, *_):
         try:
             v = float(self.duration_var.get())
             self.animation.duration = v
-            self.time_slider.configure(to=v)
+            self._refresh_kf_list()
         except (ValueError, tk.TclError):
             pass
 
     def _on_track_select(self, event):
-        sel = self.track_listbox.curselection()
-        if sel:
-            self.selected_track_idx = sel[0]
-            self._refresh_props()
-            self._refresh_kf_list()
-            self.viewport.update()
+        # Track selection is handled by _kf_canvas_press; this is a no-op stub.
+        pass
 
     def _on_kf_select(self, event):
-        sel = self.kf_listbox.curselection()
-        if sel and self.selected_track_idx is not None:
-            track = self.animation.tracks[self.selected_track_idx]
-            kf = track.keyframes[sel[0]]
-            self.current_time = kf.time
-            self.time_var.set(kf.time)
-            self._update_time_label()
-            self.viewport.update()
-            self._refresh_props()
+        pass
 
     def _on_time_slider(self, val):
         self.current_time = float(val)
@@ -1088,6 +1249,23 @@ class TreeAnimatorApp:
 
     def _update_time_label(self):
         self.time_label.config(text=f"{self.current_time:.2f} s")
+        try:
+            lw  = self._tl_label_width
+            dur = max(self.animation.duration, 0.001)
+            rw  = max(self.kf_ruler_canvas.winfo_width() - lw, 1)
+            cx  = lw + int(self.current_time / dur * (rw - 1))
+            rh  = self._tl_ruler_height
+
+            self.kf_ruler_canvas.coords("rcursor", cx, 0, cx, rh)
+            self.kf_ruler_canvas.coords("rcursor_head", cx - 5, 0, cx + 5, 0, cx, 8)
+
+            n = len(self.animation.tracks)
+            full_h = max(n, 1) * self._tl_track_height
+            self.kf_canvas.coords("cursor", cx, 0, cx, full_h)
+
+            self._kf_time_label.config(text=f"{self.current_time:.2f}s")
+        except Exception:
+            pass
 
     def _on_obj_name_change(self, *_):
         obj = self._get_selected_obj()
@@ -1179,31 +1357,32 @@ class TreeAnimatorApp:
         cls = OBJECT_TYPES[shape]
         obj = cls()
         obj.obj_id = f"{shape}_{len(self.animation.tracks)}"
-        # Spawn at (0, 0, 1)
         obj.pos = [0.0, 0.0, 1.0]
         track = Track(obj=obj)
-        # Add default keyframe at time 0
         track.add_keyframe(0.0)
         self.animation.tracks.append(track)
-        self._refresh_track_list()
         self.selected_track_idx = len(self.animation.tracks) - 1
-        self.track_listbox.selection_clear(0, tk.END)
-        self.track_listbox.selection_set(self.selected_track_idx)
         self._refresh_props()
         self._rebuild_shape_widgets()
+        self._kf_selected_idx = 0 if track.keyframes else None
         self._refresh_kf_list()
-        # Select the first keyframe automatically
-        self.kf_listbox.selection_clear(0, tk.END)
-        self.kf_listbox.selection_set(0)
-        self._on_kf_select(None)
+        if track.keyframes:
+            self.current_time = track.keyframes[0].time
+            self._update_time_label()
         self.viewport.update()
 
     def _delete_selected_track(self):
         if self.selected_track_idx is None:
             return
+        self._delete_track_idx(self.selected_track_idx)
+
+    def _delete_track_idx(self, idx):
         if messagebox.askyesno("Delete", "Delete this animation object?"):
-            del self.animation.tracks[self.selected_track_idx]
-            self.selected_track_idx = None
+            del self.animation.tracks[idx]
+            if self.selected_track_idx == idx:
+                self.selected_track_idx = None
+            elif self.selected_track_idx is not None and self.selected_track_idx > idx:
+                self.selected_track_idx -= 1
             self._refresh_track_list()
             self._refresh_kf_list()
             self.viewport.update()
@@ -1211,25 +1390,20 @@ class TreeAnimatorApp:
     def _duplicate_track(self):
         if self.selected_track_idx is None:
             return
-        orig = self.animation.tracks[self.selected_track_idx]
+        self._duplicate_track_idx(self.selected_track_idx)
+
+    def _duplicate_track_idx(self, idx):
+        orig = self.animation.tracks[idx]
         d = orig.to_dict()
         d["obj"]["obj_id"] += "_copy"
         new_track = Track.from_dict(d)
         self.animation.tracks.append(new_track)
         self._refresh_track_list()
+        self._refresh_kf_list()
 
     def _refresh_track_list(self):
-        current_sel = self.selected_track_idx
-        self.track_listbox.delete(0, tk.END)
-        icons = {"sphere": "◯", "plane": "▬", "cone": "△", "spiral": "〜"}
-        for track in self.animation.tracks:
-            icon = icons.get(track.obj.shape, "?")
-            vis = " 👁" if track.obj.visible else " 🚫"
-            lyr = f" [L{track.obj.layer}]"
-            self.track_listbox.insert(tk.END, f"{icon} {track.obj.obj_id}{lyr}{vis}")
-        if current_sel is not None and 0 <= current_sel < len(self.animation.tracks):
-            self.track_listbox.selection_set(current_sel)
-            self.track_listbox.see(current_sel)
+        # Track list is rendered on the timeline canvas; just refresh that.
+        self._refresh_kf_list()
 
     # ── Keyframes ──────────────────────────────────────────────────────────────
 
@@ -1237,27 +1411,243 @@ class TreeAnimatorApp:
         if self.selected_track_idx is None:
             messagebox.showinfo("Add Keyframe", "Select an object first.")
             return
-        # Push current UI state into object
         self._on_obj_change()
         track = self.animation.tracks[self.selected_track_idx]
         track.add_keyframe(self.current_time)
         self._refresh_kf_list()
 
     def _delete_keyframe(self):
-        sel = self.kf_listbox.curselection()
-        if not sel or self.selected_track_idx is None:
+        if self._kf_selected_idx is None or self.selected_track_idx is None:
             return
         track = self.animation.tracks[self.selected_track_idx]
-        del track.keyframes[sel[0]]
-        self._refresh_kf_list()
+        if 0 <= self._kf_selected_idx < len(track.keyframes):
+            del track.keyframes[self._kf_selected_idx]
+            self._kf_selected_idx = None
+            self._refresh_kf_list()
 
     def _refresh_kf_list(self):
-        self.kf_listbox.delete(0, tk.END)
-        if self.selected_track_idx is None or self.selected_track_idx >= len(self.animation.tracks):
+        lw      = self._tl_label_width
+        th      = self._tl_track_height
+        rh      = self._tl_ruler_height
+        n_tracks = len(self.animation.tracks)
+        dur     = max(self.animation.duration, 0.001)
+        v_start = self._tl_view_start
+        v_span  = self._tl_get_span()
+
+        def t_to_x(t, total_w):
+            rw = total_w - lw
+            frac = (t - v_start) / v_span
+            return lw + int(frac * (rw - 1))
+
+        # ── Ruler canvas ──
+        rc = self.kf_ruler_canvas
+        rc.delete("all")
+        rw_total = rc.winfo_width()
+        if rw_total < 10:
+            rw_total = 800
+
+        rc.create_rectangle(0, 0, lw, rh, fill=THEME["panel"], outline="")
+        rc.create_line(lw, 0, lw, rh, fill=THEME["accent"], width=1)
+        rc.create_text(lw // 2, rh // 2, text="Track", fill="#8899cc",
+                       font=("Helvetica", 7, "bold"), anchor="center")
+        rc.create_rectangle(lw, 0, rw_total, rh, fill=THEME["accent"], outline="")
+
+        raw_step = v_span / max((rw_total - lw) / 80, 1)
+        nice_steps = [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120]
+        tick_every = next((s for s in nice_steps if s >= raw_step), nice_steps[-1])
+
+        t_tick = math.floor(v_start / tick_every) * tick_every
+        while t_tick <= v_start + v_span + tick_every:
+            if 0 <= t_tick <= dur:
+                x = t_to_x(t_tick, rw_total)
+                if lw <= x <= rw_total:
+                    rc.create_line(x, rh - 6, x, rh, fill="#8899cc", width=1)
+                    label = f"{t_tick:.2f}s" if tick_every < 1 else f"{t_tick:.0f}s"
+                    rc.create_text(x, rh // 2, text=label,
+                                   fill="#ccd4ff", font=("Helvetica", 7), anchor="center")
+            t_tick += tick_every
+
+        cx_r = t_to_x(self.current_time, rw_total)
+        rc.create_line(cx_r, 0, cx_r, rh, fill=THEME["highlight"], width=2, tags="rcursor")
+        rc.create_polygon([cx_r - 5, 0, cx_r + 5, 0, cx_r, 8],
+                          fill=THEME["highlight"], outline="", tags="rcursor_head")
+
+        # ── Track canvas ──
+        c = self.kf_canvas
+        c.delete("all")
+        total_w = c.winfo_width()
+        if total_w < 10:
+            total_w = 800
+
+        full_h = max(n_tracks, 1) * th
+        c.configure(scrollregion=(0, 0, total_w, full_h))
+
+        vis_h = c.winfo_height()
+        if full_h > vis_h:
+            self._tl_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        else:
+            self._tl_scrollbar.pack_forget()
+
+        icons = {"sphere": "◯", "plane": "▬", "cone": "△", "spiral": "〜"}
+        DIAMOND = 6
+
+        for ti, track in enumerate(self.animation.tracks):
+            row_y = ti * th
+            row_bg = "#1e2245" if ti % 2 == 0 else "#181830"
+            c.create_rectangle(0, row_y, total_w, row_y + th, fill=row_bg, outline="")
+            c.create_rectangle(0, row_y, lw, row_y + th, fill=THEME["panel"], outline="")
+            if ti == self.selected_track_idx:
+                c.create_rectangle(0, row_y, total_w, row_y + th,
+                                   fill="", outline=THEME["highlight"], width=1)
+            c.create_line(lw, 0, lw, full_h, fill=THEME["accent"], width=1)
+
+            icon = icons.get(track.obj.shape, "?")
+            label = f"{icon} {track.obj.obj_id}"
+            c.create_text(lw // 2, row_y + th // 2,
+                          text=label, fill="#c0c8ff",
+                          font=("Helvetica", 8), anchor="center")
+            c.create_line(0, row_y + th, total_w, row_y + th, fill=THEME["accent"], width=1)
+
+            mid_y = row_y + th // 2
+            for ki, kf in enumerate(track.keyframes):
+                x = t_to_x(kf.time, total_w)
+                if x < lw - DIAMOND or x > total_w + DIAMOND:
+                    continue
+                selected = (ti == self.selected_track_idx and ki == self._kf_selected_idx)
+                fill_col = THEME["highlight"] if selected else THEME["text_dim"]
+                out_col  = "#ffffff" if selected else "#445566"
+                pts = [x, mid_y - DIAMOND,
+                       x + DIAMOND, mid_y,
+                       x, mid_y + DIAMOND,
+                       x - DIAMOND, mid_y]
+                c.create_polygon(pts, fill=fill_col, outline=out_col, width=1,
+                                 tags=f"kf_{ti}_{ki}")
+
+        cx_pos = t_to_x(self.current_time, total_w)
+        c.create_line(cx_pos, 0, cx_pos, full_h, fill=THEME["highlight"], width=2, tags="cursor")
+
+        if (self._kf_selected_idx is not None and self.selected_track_idx is not None
+                and self.selected_track_idx < len(self.animation.tracks)):
+            track = self.animation.tracks[self.selected_track_idx]
+            if self._kf_selected_idx < len(track.keyframes):
+                t = track.keyframes[self._kf_selected_idx].time
+                self._kf_time_label.config(text=f"t = {t:.2f}s")
+            else:
+                self._kf_time_label.config(text="")
+        else:
+            self._kf_time_label.config(text=f"{self.current_time:.2f}s")
+
+    # ── Timeline canvas interaction ─────────────────────────────────────────────
+
+    def _kf_canvas_x_to_time(self, x):
+        lw = self._tl_label_width
+        v_start = self._tl_view_start
+        v_span  = self._tl_get_span()
+        rw = max(self.kf_canvas.winfo_width() - lw, 1)
+        t = v_start + (x - lw) / rw * v_span
+        return max(0.0, min(self.animation.duration, t))
+
+    def _kf_canvas_view_y_to_virtual(self, y):
+        th = self._tl_track_height
+        n  = max(len(self.animation.tracks), 1)
+        full_h = n * th
+        top_frac = self.kf_canvas.yview()[0]
+        return y + top_frac * full_h
+
+    def _kf_canvas_y_to_track(self, view_y):
+        th = self._tl_track_height
+        virtual_y = self._kf_canvas_view_y_to_virtual(view_y)
+        ti = int(virtual_y // th)
+        if 0 <= ti < len(self.animation.tracks):
+            return ti
+        return None
+
+    def _kf_canvas_hit(self, x, view_y):
+        ti = self._kf_canvas_y_to_track(view_y)
+        if ti is None:
+            return None, None
+        track = self.animation.tracks[ti]
+        lw = self._tl_label_width
+        v_start = self._tl_view_start
+        v_span  = self._tl_get_span()
+        rw = max(self.kf_canvas.winfo_width() - lw, 1)
+        DIAMOND = 6
+        for ki, kf in enumerate(track.keyframes):
+            kx = lw + int((kf.time - v_start) / v_span * (rw - 1))
+            if abs(x - kx) <= DIAMOND + 2:
+                return ti, ki
+        return ti, None
+
+    def _kf_canvas_press(self, event):
+        ti, ki = self._kf_canvas_hit(event.x, event.y)
+
+        if event.x < self._tl_label_width:
             return
-        track = self.animation.tracks[self.selected_track_idx]
-        for kf in track.keyframes:
-            self.kf_listbox.insert(tk.END, f"  t={kf.time:.2f}s")
+
+        if ti is not None and ti != self.selected_track_idx:
+            self.selected_track_idx = ti
+            self._refresh_props()
+            self._rebuild_shape_widgets()  # update shape panel for new selection
+
+        if ki is not None:
+            self._kf_selected_idx = ki
+            self._kf_drag_idx = ki
+            self._kf_drag_track_idx = ti
+            track = self.animation.tracks[ti]
+            kf = track.keyframes[ki]
+            self.current_time = kf.time
+            self._update_time_label()
+            self.viewport.update()
+            self._refresh_props()
+        else:
+            self._kf_drag_idx = None
+            self._kf_drag_track_idx = None
+            self._kf_selected_idx = None
+            t = self._kf_canvas_x_to_time(event.x)
+            self.current_time = t
+            self._update_time_label()
+            if not self.is_playing:
+                self.viewport.update()
+        self._refresh_kf_list()
+
+    def _kf_canvas_drag(self, event):
+        if event.x < self._tl_label_width:
+            return
+        if self._kf_drag_idx is not None and self._kf_drag_track_idx is not None:
+            track = self.animation.tracks[self._kf_drag_track_idx]
+            new_t = self._kf_canvas_x_to_time(event.x)
+            track.keyframes[self._kf_drag_idx].time = new_t
+            track.keyframes.sort(key=lambda k: k.time)
+            self._kf_drag_idx = next(
+                (i for i, k in enumerate(track.keyframes) if abs(k.time - new_t) < 1e-6),
+                self._kf_drag_idx)
+            self._kf_selected_idx = self._kf_drag_idx
+            self.current_time = new_t
+            self._update_time_label()
+            self._refresh_kf_list()
+            if not self.is_playing:
+                self.viewport.update()
+        else:
+            t = self._kf_canvas_x_to_time(event.x)
+            self.current_time = t
+            self._update_time_label()
+            self._refresh_kf_list()
+            if not self.is_playing:
+                self.viewport.update()
+
+    def _kf_canvas_release(self, event):
+        self._kf_drag_idx = None
+        self._kf_drag_track_idx = None
+
+    def _kf_ruler_press(self, event):
+        lw = self._tl_label_width
+        if event.x < lw:
+            return
+        t = self._kf_canvas_x_to_time(event.x)
+        self.current_time = t
+        self._update_time_label()
+        if not self.is_playing:
+            self.viewport.update()
 
     # ── Properties refresh ─────────────────────────────────────────────────────
 
@@ -1272,7 +1662,6 @@ class TreeAnimatorApp:
         self.pos_z_var.set(obj.pos[2])
         self.pos_label.config(text=f"({obj.pos[0]:.2f}, {obj.pos[1]:.2f}, {obj.pos[2]:.2f})")
         self.obj_layer_var.set(obj.layer)
-        # Color
         self.color_mode_var.set(obj.color.mode)
         self._current_rgb = [int(c) for c in obj.color.rgb]
         r, g, b = self._current_rgb
@@ -1293,20 +1682,19 @@ class TreeAnimatorApp:
     def _toggle_play(self):
         if self.is_playing:
             self.is_playing = False
-            self.play_btn.config(text="▶ Play")
+            self.play_btn.config(text="▶")
         else:
             self.is_playing = True
-            self.play_btn.config(text="⏸ Pause")
+            self.play_btn.config(text="⏸")
             self.play_thread = threading.Thread(target=self._play_loop, daemon=True)
             self.play_thread.start()
 
     def _play_loop(self):
-        dt = 1.0 / max(self.animation.fps, 1)
+        dt = 1.0 / PLAYBACK_FPS
         while self.is_playing:
             self.current_time += dt
             if self.current_time > self.animation.duration:
                 self.current_time = 0.0
-            self.time_var.set(self.current_time)
             self.root.after(0, self._update_time_label)
             self.root.after(0, lambda t=self.current_time: self.viewport.update(t))
             time.sleep(dt)
@@ -1314,9 +1702,8 @@ class TreeAnimatorApp:
 
     def _reset_playback(self):
         self.is_playing = False
-        self.play_btn.config(text="▶ Play")
+        self.play_btn.config(text="▶")
         self.current_time = 0.0
-        self.time_var.set(0.0)
         self._update_time_label()
         self.viewport.update()
 
@@ -1354,7 +1741,6 @@ class TreeAnimatorApp:
             self.current_file = None
             self.anim_name_var.set(self.animation.name)
             self.duration_var.set(self.animation.duration)
-            self._refresh_track_list()
             self._refresh_kf_list()
             self.viewport.update()
 
@@ -1373,7 +1759,6 @@ class TreeAnimatorApp:
             self.current_time = 0.0
             self.anim_name_var.set(self.animation.name)
             self.duration_var.set(self.animation.duration)
-            self._refresh_track_list()
             self._refresh_kf_list()
             self.viewport.update()
             messagebox.showinfo("Opened", f"Loaded animation: {self.animation.name}\n"
@@ -1412,7 +1797,6 @@ class TreeAnimatorApp:
 def main():
     root = tk.Tk()
     app = TreeAnimatorApp(root)
-    # Auto-load the example file if it exists next to this script
     example_path = os.path.join(os.path.dirname(__file__), "corrected.json")
     if os.path.exists(example_path):
         try:
