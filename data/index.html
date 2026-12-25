@@ -37,7 +37,7 @@
         <div id="objects"></div>
       </section>
       <section id="stage">
-        <div class="tools"><span id="selection"></span><small id="ledInfo"></small><button id="importLED">Import LEDs</button>
+        <div class="tools"><span id="selection"></span><small id="ledInfo"></small><button id="deviceMap" hidden>Tree LEDs</button><button id="importLED">Import LEDs</button>
           <button id="defaultLED" hidden>Use bundled LEDs</button>
           <input hidden id="ledFile" type="file" accept=".json"></div>
         <canvas title="Click lights to select · Drag to rotate · Shift or right-drag to pan · Scroll to zoom" id="view" aria-label="Rotatable LED tree"></canvas>
@@ -55,10 +55,18 @@
           <div class="tools"><input id="objectName" aria-label="Track name"><button id="duplicate" aria-label="Duplicate track" title="Duplicate track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button><button id="remove" aria-label="Delete track" title="Delete track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></svg></button></div>
           <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Layer <input id="layer" type="number" min="0" max="99"></label></div>
 
+          <div class="inspectorTabs"><button id="baseTab" aria-pressed="true">Keyframes</button><button id="motionTab" aria-pressed="false">Motion</button></div>
+          <div id="motionPanel" hidden>
+            <div id="motionLive"></div>
+            <div id="motionFields"></div>
+          </div>
+          <div id="basePanel">
+          <small id="motionNote" hidden>Motion overrides driven values. Edit their base keys here.</small>
           <div class="tools"><strong>Color</strong><select id="mode" aria-label="Color mode"><option value="rgb">RGB</option><option value="channel">Channel</option></select>
             <input id="rgb" type="color" aria-label="RGB color"><select id="channel" aria-label="Channel"></select></div>
           <strong>Position</strong><div id="position"></div>
           <strong>Shape</strong><div id="params"></div>
+          </div>
         </div>
       </aside>
     </div>
@@ -68,6 +76,7 @@
         <select id="speed" aria-label="Playback speed" title="Preview speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
         <label><input type="number" step="0.01" min="0" id="time" aria-label="Time in seconds"> s</label>
         <button id="key">◆ Add key</button><button id="delKey">Delete key</button>
+        <label id="passLabel" hidden title="Preview another pass of the timeline"><span>Pass</span><input type="number" id="motionPass" min="1" max="999999" step="1" value="1"></label>
         <small id="auto" class="spacer"></small><div class="group">
         <button id="out" aria-label="Zoom timeline out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom timeline in">+</button></div>
       </div>

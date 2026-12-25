@@ -47,7 +47,19 @@ Each track pairs an object definition with its list of keyframes.
 | Field       | Type            | Required | Description |
 |-------------|-----------------|----------|-------------|
 | `obj`       | Object          | yes      | The animated object and its current/default state |
-| `keyframes` | array           | yes      | One or more Keyframe entries; must contain at least one |
+| `keyframes` | array           | yes      | Ordered keyframes; `[]` uses the object state in Tree Studio |
+| `motion` | object | no | Tree Studio motion, evaluated at playback |
+
+### Motion
+
+See [Random Plane Scan](random_plane_scan.json) for a complete track. No LED indices, coordinates or rendered frames are stored in a motion rule. Tracks without `motion` retain their original playback behavior.
+
+- `period` (0.05–3600 seconds) is one active pass. The object then fades for `trail` (0–30 seconds) and stays hidden for `gap` (0–3600 seconds). `loop` is `repeat`, `pingpong` (reverse local time on alternating passes), or `once` (hide after the fade). Each object uses elapsed playback time independently of the project timeline wrap.
+- `seed` is an integer from 0 to 2147483647. Optional `fresh: true` mixes in a playback seed on start. Random selections depend on time and property, not frame rate or LED count.
+- Optional `sweep` takes `axes` (a nonempty subset of `xyz` in that order) and `direction` (`forward`, `reverse`, `random`). Planes also accept `axes: "angle"` (motionVersion 2): choose one uniformly distributed hemisphere normal per pass, project the mapped LEDs onto it and sweep between the minimum and maximum projections. Random direction covers the full sphere. This overrides position and orientation; thickness scales with projected span. For axis-aligned sweeps, a pass chooses one enabled axis, skipping zero spans when possible. The sweep overrides position along that axis and aligns a plane’s normal to it.
+- `drivers` is an array of up to 12 overrides, one per `target`. Targets include `x`, `y`, `z` (0–1 from minimum to maximum on the respective axis of the loaded map), `opacity` (0–1), `color` and numeric shape parameters. The underlying keyframes are not modified.
+- Each driver specifies `mode` and `trigger`. Discrete random picks can change at `start`, `loop`, `key` or `interval`. Use `seconds` (0.05–3600) for intervals, sine periods and smooth noise steps. Use `loop` as the default trigger for continuous modes.
+- Numeric `range` (random), `ramp`, `sine` and `noise` take `lo` and `hi`. `choice` takes 1–8 numeric `values`. Color uses `palette` with 1–8 `#RRGGBB` values or `hsv` with hue bounds `lo` and `hi` in degrees plus `saturation` and `value` in 0–1.
 
 ---
 

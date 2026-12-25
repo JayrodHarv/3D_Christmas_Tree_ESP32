@@ -9,14 +9,20 @@ scene::Movie movie{};
 scene::Renderer<NUM_LEDS> renderer;
 String title;
 bool playing=false,paused=false;
-float cursor=0;
-uint32_t lastTick=0;
+double elapsed=0;
+uint32_t lastTick=0,runSeed=0;
 
 // Preserve the native trail separately so keyframed objects cannot smear into it.
 CRGB trail[NUM_LEDS];
 void prepare() {
     static_assert(FX_SOLID+1==background::randomColor,"Background order changed");
     paused=false;
+    uint32_t nextSeed=esp_random()&0x7fffffff;
+    for(int i=0;i<movie.count;i++) {
+        auto& m=movie.tracks[i].rule;
+        if(m && m->fresh) m->seed^=runSeed^nextSeed;
+    }
+    runSeed=nextSeed;
     int base=movie.base;
     if(base==background::randomColor) {solid_color=CHSV(random8(),255,255);base=FX_SOLID;}
     else if(base==FX_SOLID) solid_color=CRGB::White;
@@ -38,10 +44,10 @@ const char* loadFile(const String& path,const String& name,bool start) {
     if(const char* issue=next.load(doc)) return issue;
     if(start && (next.count || next.base==FX_PLANE) && (!coords_loaded || !coord_count)) return "Upload LED coordinates first";
     std::lock_guard<std::mutex> guard(playerLock);
-    movie=std::move(next);
+    movie=std::move(next);runSeed=0;
     title=name;
     if(start) prepare();
-    playing=start;cursor=0;lastTick=millis();
+    playing=start;elapsed=0;lastTick=millis();
     return nullptr;
 }
 }
@@ -50,20 +56,20 @@ const char* anim_start(const String& path,const String& name) {return loadFile(p
 bool anim_load() {return loadFile(ANIM_PATH,"anim",false)==nullptr;}
 void anim_unload() {
     std::lock_guard<std::mutex> guard(playerLock);
-    movie=scene::Movie{};playing=false;cursor=0;title="";
+    movie=scene::Movie{};playing=false;elapsed=0;title="";
 }
 void anim_play() {
     std::lock_guard<std::mutex> guard(playerLock);
     if(movie.count ? (!coords_loaded || !coord_count) : movie.base<0) return;
     prepare();
-    playing=true;cursor=0;lastTick=millis();
+    playing=true;elapsed=0;lastTick=millis();
 }
 void anim_stop() {std::lock_guard<std::mutex> guard(playerLock);playing=false;}
 bool anim_is_loaded() {std::lock_guard<std::mutex> guard(playerLock);return movie.count!=0 || movie.base>=0;}
 bool anim_is_playing() {std::lock_guard<std::mutex> guard(playerLock);return playing;}
 String anim_now_playing() {std::lock_guard<std::mutex> guard(playerLock);return playing?title:String();}
 float anim_duration() {std::lock_guard<std::mutex> guard(playerLock);return movie.duration;}
-float anim_current_time() {std::lock_guard<std::mutex> guard(playerLock);return cursor;}
+float anim_current_time() {std::lock_guard<std::mutex> guard(playerLock);return movie.duration>0?fmod(elapsed,movie.duration):0;}
 
 bool anim_pause(bool hold) {
     std::lock_guard<std::mutex> guard(playerLock);
@@ -76,6 +82,8 @@ bool anim_is_paused() {
     std::lock_guard<std::mutex> guard(playerLock);
     return playing && paused;
 }
+uint32_t anim_seed() {std::lock_guard<std::mutex> guard(playerLock);return runSeed;}
+double anim_elapsed() {std::lock_guard<std::mutex> guard(playerLock);return elapsed;}
 void anim_tick() {
     std::lock_guard<std::mutex> guard(playerLock);
     if(!playing) return;
@@ -83,7 +91,7 @@ void anim_tick() {
     if(paused) {FastLED.show();return;}
     uint32_t now=millis();
     const float delta=(now-lastTick)*.001f*playback_speed();
-    cursor=fmodf(cursor+delta,movie.duration);
+    elapsed+=delta;
     lastTick=now;
     if(movie.base>=0) {
         if(movie.count) memcpy(leds,trail,sizeof trail);
@@ -92,7 +100,7 @@ void anim_tick() {
         memcpy(trail,leds,sizeof trail);
         for(int i=0;i<renderer.size;i++) for(int c=0;c<3;c++) renderer.pixels[i][c]=leds[i][c];
     }
-    renderer.render(movie,cursor,movie.base>=0);
+    renderer.render(movie,fmod(elapsed,movie.duration),movie.base>=0,elapsed);
     for(int i=0;i<renderer.size;i++) {
         const float* rgb=renderer.pixels[i];
         leds[i]=CRGB(uint8_t(rgb[0]+.5f),uint8_t(rgb[1]+.5f),uint8_t(rgb[2]+.5f));

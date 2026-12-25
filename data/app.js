@@ -1,7 +1,8 @@
 // Offline examples mirror the regular JSON files installed by the tree on boot.
 const backgrounds=['Spiral','Rainbow','Spectrum','Twinkle','Wave','Plane','Solid','Random Color'];
-const examples=[...backgrounds,'Candy Cane Swirl'].sort();
+const examples=[...backgrounds,'Candy Cane Swirl','Random Plane Scan'].sort();
 function example(name) {
+  if(name==='Random Plane Scan') return Animator.load({"name":"Random Plane Scan","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"angle","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}]}}]});
   return name==='Candy Cane Swirl'?bundledExample():{name,duration:5,background:name,tracks:[]};
 }
 
@@ -93,7 +94,7 @@ function createConsole() {
     } catch(err) {log(err.message,'err');}
     finally {posting=false;fetchStatus();}
   };
-  let paused=false,heldMs=0,powered=true,level=175,solid,animation='',project=null,lastName='Spiral';
+  let runSeed,paused=false,heldMs=0,powered=true,level=175,solid,animation='',project=null,lastName='Spiral';
   let raf,previous=0,time=0,visible=false,revision=0;
   let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('freeze').hidden=!frozen;
@@ -145,14 +146,15 @@ function createConsole() {
     paused=!!data.paused && !!name;
     if(wasPaused!==paused || wasPowered!==powered) schedule();
     if(name!==animation) {renderer=Animator.preview(points);time=0;}
-    if(Number.isFinite(data.position_seconds) && (!wasPaused || !paused || name!==animation)) time=data.position_seconds;
+    if(Number.isFinite(data.position_seconds) && (!wasPaused || !paused || name!==animation)) time=data.elapsed_seconds??data.position_seconds;
     if(data.plane && !frozen && (!wasPaused || !paused || name!==animation)) renderer.sync(data.plane);
     if(!$('brightness-slider').matches(':active') && Number.isFinite(data.brightness)) brightness(data.brightness);
-    if(name!==animation) {
+    if(name!==animation || data.run_seed!==runSeed) {
+      runSeed=data.run_seed;
       animation=name;project=null;const token=++revision;
       if(name) fetch('/animation?name='+encodeURIComponent(name),{cache:'no-store'})
         .then(response=>response.json()).then(data=>{
-          if(token===revision) {project=Animator.load(data);draw();}
+          if(token===revision) {project=Animator.forPlayback(Animator.load(data),runSeed);draw();}
         }).catch(()=>{}); // Status remains authoritative when a preview isn't available.
     }
     paint();
@@ -187,7 +189,7 @@ function createConsole() {
     animation=name;powered=!!name;paused=false;time=0;schedule();
     if(name) lastName=name;
     else autoplay=false;
-    project=name?example(name):null;
+    project=name?Animator.forPlayback(example(name),Math.floor(Math.random()*2147483648)):null;
     renderer=Animator.preview(points);paint();localQueue(true);
   }
   function action(command) {
@@ -224,7 +226,7 @@ function createConsole() {
   function draw(delta=0) {
     if(!visible) return;
     const movie=powered?project:null,coords=points;
-    const colors=movie?renderer.render(movie,time%movie.duration,delta,solid):null;
+    const colors=movie?renderer.render(movie,time%movie.duration,delta,solid,time):null;
     const label=!powered?'Off':paused?'Paused':animation&&!project?'Loading preview…':offline?'Offline preview':'Approximate preview';
     if($('screenLabel').textContent!==label) $('screenLabel').textContent=label;
     ctx.clearRect(0,0,560,520);
@@ -507,11 +509,159 @@ const Animator = (() => {
     check(['rgb','channel'].includes(color.mode) && vector(color.rgb) && color.rgb.every(x=>x>=0 && x<=255) && typeof color.channel==='string');
     return out;
   }
+  // Track rules are evaluated from time, never from the order frames were requested.
+  // Stable stream IDs shared with motion.h: changing another driver never reshuffles this one.
+  const streams=["x","y","z","opacity","radius","falloff","thickness","yaw_deg","pitch_deg","base_radius","height","dir_x","dir_y","dir_z","turns","tube_radius","phase","color"];
+  const positionKeys=['x','y','z'];
+  const limits=shape=>({x:[.5,0,1,'X · fraction'],y:[.5,0,1,'Y · fraction'],z:[.5,0,1,'Z · fraction'],opacity:[1,0,1,'Opacity'],...ranges[shape]});
+  function validateMotion(m,shape) {
+    const valid=(v,l,h)=>Number.isFinite(v)&&v>=l&&v<=h;
+    const require=ok=>check(ok,'Invalid motion settings for '+shape);
+    require(m && (m.fresh===undefined || typeof m.fresh==='boolean') && Number.isInteger(m.seed) && valid(m.seed,0,2147483647) && valid(m.period,.05,3600) &&
+      valid(m.gap,0,3600) && valid(m.trail,0,30) && ['repeat','pingpong','once'].includes(m.loop));
+    if(m.sweep!==undefined) require(m.sweep && ((shape==='plane' && m.sweep.axes==='angle') || ['x','y','z','xy','xz','yz','xyz'].includes(m.sweep.axes)) &&
+      ['forward','reverse','random'].includes(m.sweep.direction));
+    require(Array.isArray(m.drivers)&&m.drivers.length<=12);
+    const seen=new Set();
+    for(const d of m.drivers) {
+      require(d && !seen.has(d.target));seen.add(d.target);
+      const color=d.target==='color',range=limits(shape)[d.target];
+      require(color ? ['palette','hsv'].includes(d.mode) : Array.isArray(range) && ['range','choice','sine','noise','ramp'].includes(d.mode));
+      require(['loop','start','interval','key'].includes(d.trigger));
+      if(d.trigger==='interval'||['sine','noise'].includes(d.mode)) require(valid(d.seconds,.05,3600));
+      if(['choice','palette'].includes(d.mode)) {
+        require(Array.isArray(d.values)&&d.values.length>0&&d.values.length<=8);
+        require(d.values.every(v=>color?typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v):valid(v,range[1],range[2])));
+      } else {
+        const [,lo,hi]=color?[0,0,360]:range;
+        require(valid(d.lo,lo,hi)&&valid(d.hi,lo,hi));
+        if(color) require(valid(d.saturation,0,1)&&valid(d.value,0,1));
+      }
+    }
+    return m;
+  }
+  const boundsCache=new WeakMap();
+  function bounds(points) {
+    if(!boundsCache.has(points)) {
+      const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
+      for(const q of points) for(let i=0;i<3;i++){low[i]=min(low[i],q[i]);high[i]=max(high[i],q[i]);}
+      boundsCache.set(points,low.map((v,i)=>[v,high[i]-v]));
+    }
+    return boundsCache.get(points);
+  }
+  function sample(seed,stream,n) {
+    let x=seed+Math.imul(stream+1,0x9e3779b9)+Math.imul(n,0x85ebca6b);
+    x=Math.imul(x^(x>>>16),0x7feb352d);x=Math.imul(x^(x>>>15),0x846ca68b);
+    return ((x^(x>>>16))>>>8)/16777216;
+  }
+  function forPlayback(project,salt=0) {
+    return {...project,tracks:project.tracks.map(tr=>tr.motion?.fresh ?
+      {...tr,motion:{...tr.motion,seed:tr.motion.seed^salt}} : tr)};
+  }
+  function clock(m,time) {
+    const total=m.period+m.trail+m.gap;
+    const cycle=m.loop==='once'?0:Math.floor(time/total+1e-7);
+    return {cycle,local:max(0,time-cycle*total)};
+  }
+  // Uniform hemisphere; reversing the pass covers the opposite hemisphere.
+  function angledScan(m,cycle,points,box) {
+    const yaw_deg=360*sample(m.seed,0,cycle),pitch_deg=Math.acos(sample(m.seed,20,cycle))*180/PI;
+    const normal=axis({yaw_deg,pitch_deg},'plane');
+    const center=box.map(([low,span])=>low+span/2);
+    let lo=Infinity,hi=-Infinity;
+    for(const p of points) {
+      const d=(p[0]-center[0])*normal[0]+(p[1]-center[1])*normal[1]+(p[2]-center[2])*normal[2];
+      lo=min(lo,d);hi=max(hi,d);
+    }
+    return {yaw_deg,pitch_deg,normal,center,lo,span:hi-lo};
+  }
+  function pose(tr,m,box,cycle,local,scan) {
+    const reverse=m.loop==='pingpong' && cycle%2;
+    const t=reverse?m.period-local:local,phase=t/m.period;
+    const base=at(tr,t),s={...base,params:{...base.params},pos:[...base.pos],opacity:1,phase};
+    const elapsed=cycle*(m.period+m.gap+m.trail)+local;
+    m.drivers.forEach(d=>{
+      const slot=d.target,stream=streams.indexOf(slot)+2;
+      const step=elapsed/(d.seconds||1),tick=Math.floor(step+1e-7);
+      let event=cycle;
+      if(d.trigger==='start') event=0;
+      if(d.trigger==='interval') event=tick;
+      if(d.trigger==='key') event=cycle*65+tr.keyframes.filter(k=>k.time<=t).length;
+      let u=sample(m.seed,stream,event);
+      if(d.mode==='ramp') u=phase;
+      if(d.mode==='sine') u=.5-.5*cos(2*PI*step);
+      if(d.mode==='noise') {
+        const a=sample(m.seed,stream,tick),b=sample(m.seed,stream,tick+1),f=step-tick;
+        u=a+(b-a)*f*f*(3-2*f);
+      }
+      const v=['choice','palette'].includes(d.mode)?d.values[Math.floor(u*d.values.length)]:d.lo+(d.hi-d.lo)*u;
+      if(slot==='color') {
+        const color=d.mode==='palette'?v.slice(1).match(/../g).map(x=>parseInt(x,16)):
+          rgb({mode:'channel',channel:'channel6'},v/360).map(x=>d.value*(255+(x-255)*d.saturation));
+        s.color={mode:'rgb',rgb:color};
+      } else if(slot==='opacity') s.opacity=v;
+      else if(positionKeys.includes(slot)) {
+        const a=positionKeys.indexOf(slot);s.pos[a]=box[a][0]+v*box[a][1];
+      } else s.params[slot]=v;
+    });
+    if(scan) {
+      const {yaw_deg,pitch_deg,normal,center,lo,span}=scan;
+      const back=m.sweep.direction==='reverse'||(m.sweep.direction==='random'&&sample(m.seed,1,cycle)<.5);
+      const offset=lo+(back?1-phase:phase)*span;
+      s.pos=center.map((v,i)=>v+offset*normal[i]);
+      Object.assign(s.params,{yaw_deg,pitch_deg,band:max(1e-6,s.params.thickness*span/2)});
+      s.axis=`${Math.round(yaw_deg)}° / ${Math.round(pitch_deg)}°`;s.back=!!reverse!==back;
+      s.scan=scan;
+    } else if(m.sweep) {
+      const axes=[...m.sweep.axes].map(k=>positionKeys.indexOf(k));
+      const available=axes.filter(i=>box[i][1]>1e-6);
+      const a=available[Math.floor(sample(m.seed,0,cycle)*available.length)]??axes[0];
+      const dir=m.sweep.direction,back=dir==='reverse'||(dir==='random'&&sample(m.seed,1,cycle)<.5);
+      const f=back?1-phase:phase;
+      s.pos[a]=box[a][0]+f*box[a][1];
+      if(tr.obj.shape==='plane') {
+        s.params.yaw_deg=a===1?90:0;s.params.pitch_deg=a===2?0:90;
+        s.params.band=max(1e-6,s.params.thickness*box[a][1]/2);
+      }
+      s.axis='XYZ'[a];s.back=!!reverse!==back;
+    }
+    return s;
+  }
+  function resolve(tr,time,points) {
+    if(!tr.motion) return at(tr,time);
+    const m=tr.motion,{cycle,local}=clock(m,time);
+    const box=bounds(points),scan=m.sweep?.axes==='angle'?angledScan(m,cycle,points,box):null;
+    const s=pose(tr,m,box,cycle,min(m.period,local),scan);
+    s.cycle=cycle;s.after=max(0,local-m.period);
+    if(s.after>m.trail) s.visible=false;
+    return s;
+  }
+  // A finite, seekable exposure: take the brightest contribution of recent poses.
+  function exposure(tr,time,points,s) {
+    const m=tr.motion,samples=[];
+    function add(q,weight) {
+      if(q.visible) samples.push({pos:q.pos,light:influence(tr.obj.shape,q.params),weight:weight*(q.opacity??1)});
+    }
+    add(s,s.after?1-s.after/m.trail:1);
+    if(m?.trail) {
+      const {cycle,local}=clock(m,time);
+      for(let n=1;n<8;n++) {
+        const age=s.after+(m.trail-s.after)*n/8;
+        if(age>local) break;
+        add(pose(tr,m,bounds(points),cycle,local-age,s.scan),1-age/m.trail);
+      }
+    }
+    return (x,y,z)=>{
+      let b=0;
+      for(const q of samples) if(q.weight>b) b=max(b,q.weight*q.light(x-q.pos[0],y-q.pos[1],z-q.pos[2]));
+      return b;
+    };
+  }
   function load(a) {
     check(Array.isArray(a?.tracks) && Number.isFinite(a.duration) && a.duration>0);
     check(typeof (a.name??'Animation')==='string');
     check(a.background===undefined || backgrounds.includes(a.background),'Unknown animation background');
-    return {...(a.background?{background:a.background}:{}),name:a.name??'Animation',duration:a.duration,tracks:a.tracks.map(({obj,keyframes=[]},i)=>{
+    return {...(a.background?{background:a.background}:{}),name:a.name??'Animation',duration:a.duration,tracks:a.tracks.map(({obj,keyframes=[],motion},i)=>{
       const {shape,obj_id=shape+'_'+i} = obj;
       check(Object.hasOwn(ranges,shape) && typeof obj_id==='string','Unknown object type or invalid name');
       check(Array.isArray(keyframes));
@@ -522,7 +672,7 @@ const Animator = (() => {
       // Older files can put a static pose directly on obj instead of a key.
       const staticPose=['pos','color','params','visible','layer'].some(k=>Object.hasOwn(obj,k));
       if(!keys.length && staticPose) keys.push({time:0,state:state(shape,obj)});
-      return {obj:{shape,obj_id},keyframes:keys};
+      return {obj:{shape,obj_id},keyframes:keys,...(motion===undefined?{}:{motion:validateMotion(motion,shape)})};
     })};
   }
   // Python rounds exact halves to even.
@@ -576,18 +726,19 @@ const Animator = (() => {
     const [u,v,w]=axis(p,shape);
     return (x,y,z)=>{
       const d=x*u+y*v+z*w;
+      if(shape==='plane' && p.band) return clamp(1-Math.abs(d)/p.band);
       if(shape==='plane') return +(d<=0 && -d<=p.thickness*(1+1e-9));
       if(d<0 || d>p.height || !p.height) return 0;
       return fade(sqrt(max(0,x*x+y*y+z*z-d*d))-d/p.height*p.base_radius);
     };
   }
-  function frame(project,t,points,base) {
+  function frame(project,t,points,base,elapsed=t) {
     const groups=new Map();
     for(const track of project.tracks) {
-      const s=at(track,t);
+      const time=track.motion?elapsed:t,s=resolve(track,time,points);
       if(!s.visible) continue;
       if(!groups.has(s.layer)) groups.set(s.layer,[]);
-      groups.get(s.layer).push({pos:s.pos,light:influence(track.obj.shape,s.params),color:rgb(s.color,t/project.duration)});
+      groups.get(s.layer).push({light:exposure(track,time,points,s),color:rgb(s.color,s.phase??t/project.duration)});
     }
     const layers=[...groups.keys()].sort((a,b)=>a-b).map(k=>groups.get(k));
     return points.map(([x,y,z],i)=>{
@@ -595,8 +746,8 @@ const Animator = (() => {
       for(const layer of layers) {
         const sum=[0,0,0];
         let coverage=0;
-        for(const {pos,light,color} of layer) {
-          const b=light(x-pos[0],y-pos[1],z-pos[2]);
+        for(const {light,color} of layer) {
+          const b=light(x,y,z);
           coverage=max(coverage,b);
           for(let j=0;j<3;j++) sum[j]+=b*color[j];
         }
@@ -663,7 +814,7 @@ const Animator = (() => {
     const random=hue(Math.random()),stars=points.map(()=>[0,0,0]);
     const wave=[[255,0,0],[255,165,0],[255,255,0],[0,128,0],[0,0,255],[128,0,128]];
     let steps=0,elapsed=0;
-    function render(movie,t,dt=0,solid) {
+    function render(movie,t,dt=0,solid,absolute=t) {
       dt=clamp(dt,0,.5);elapsed+=dt;
       const phase=elapsed*.3;
       let base;
@@ -684,11 +835,11 @@ const Animator = (() => {
         case 'Solid':base=points.map(()=>solid||[255,255,255]);break;
         case 'Random Color':base=points.map(()=>solid||random);break;
       }
-      return base && !movie.tracks.length?base:frame(movie,t,points,base);
+      return base && !movie.tracks.length?base:frame(movie,t,points,base,absolute);
     }
     return {render,sync:plane.sync};
   }
-  return {preview,sweep,influence,adjacent,ranges,normalize,load,serialize,state,at,rgb,axis,helix,frame,clamp};
+  return {forPlayback,resolve,exposure,limits,validateMotion,preview,sweep,influence,adjacent,ranges,normalize,load,serialize,state,at,rgb,axis,helix,frame,clamp};
 })();
 
 function paintPlaying(name) {
@@ -812,7 +963,7 @@ function createEditor() {
   $('redo').onclick=()=>historyStep(redo,undo);
   function replace(next,name='',target=null) {
     if(dirty && !confirm('Discard unsaved changes and switch animations?')) return;
-    pause();project=next;selected=next.tracks.length?0:-1;t=0;zoom=1;filename=name;
+    pause();pass=0;motionTab(!!next.tracks[0]?.motion);project=next;selected=next.tracks.length?0:-1;t=0;zoom=1;filename=name;
     binding=target;dirty=false;undo.length=redo.length=0;refresh();showOrigin();options();
   }
   $('fresh').onclick=()=>replace(blank());
@@ -832,6 +983,19 @@ function createEditor() {
   function importLEDs(rows,name) {
     points=normalize(rows);source=name;resetCamera();refresh();note('Preview coordinates loaded');
   }
+  $('deviceMap').hidden=!hosted;
+  async function loadTreeMap(automatic=false) {
+    const previous=points;
+    try {
+      const status=JSON.parse((await request('/status')).text);
+      if(!status.coords_loaded || !status.coord_count) throw Error('No LED map on the tree');
+      const data=JSON.parse((await request('/animation/coordinates')).text);
+      if(automatic && points!==previous) return;
+      importLEDs((data.leds??data).slice(0,status.coord_count),'Tree LEDs');
+    } catch(err) {if(!automatic) note(err.message,true);}
+  }
+  $('deviceMap').onclick=()=>loadTreeMap();
+  if(hosted) loadTreeMap(true);
   picker('openProject','projectFile',openProject);
   picker('importLED','ledFile',importLEDs);
   $('defaultLED').onclick=()=>{
@@ -878,7 +1042,7 @@ function createEditor() {
     const select=$('library'), active=binding ? binding.kind+':'+binding.name : '';
     select.replaceChildren(new Option('Open animation…',''));
     select.options[0].disabled=true;
-    for(const [kind,title,names] of [['tree','Tree',catalog?.names||[]],['example','Examples',offline?examples:[]]]) {
+    for(const [kind,title,names] of [['tree','Tree',catalog?.names||[]],['example','Examples',offline?examples:['Random Plane Scan']]]) {
       const group=document.createElement('optgroup');group.label=title;
       for(const name of [...names].sort()) group.append(new Option(name,kind+':'+name));
       if(names.length) select.append(group);
@@ -935,10 +1099,13 @@ function createEditor() {
     operation(async()=>{
       const {text,rev}=await readEntry(kind,name);
       replace(load(JSON.parse(text)),name+'.json',{kind,name,rev});
+      note('Ready · '+project.name);
     });
   }
   function storeTree(copyName=null) {
     if(!catalog) {note('Reconnect and refresh, or save to your computer.',true);return;}
+    if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) return note('Update the tree firmware for random angles, or save to computer.',true);
+    if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) return note('Update the tree firmware for Motion playback, or save to computer.',true);
     const updating=copyName===null && binding?.kind==='tree';
     const name=updating?binding.name:(copyName??project.name).trim();
     if(!/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {showCopy('tree',name);return;}
@@ -1005,7 +1172,7 @@ function createEditor() {
   $('add').onchange=e=>{
     const shape=e.target.value;if(!shape) return;e.target.value='';
     change(()=>{
-      t=0;$('scroll').scrollLeft=0;
+      pass=0;t=0;$('scroll').scrollLeft=0;
       let i=project.tracks.length;
       while(project.tracks.some(tr=>tr.obj.obj_id===shape+'_'+i)) i++;
       append({obj:{shape,obj_id:shape+'_'+i},keyframes:[{time:0,state:state(shape,{pos:[0,0,1]})}]});
@@ -1050,6 +1217,135 @@ function createEditor() {
     ['X','Y','Z'].forEach((label,i)=>field('pos'+label,[0,i===2?0:-2,i===2?3:2,label],'pos',i));
     for(const [key,info] of Object.entries(ranges[shape])) field(key,info,'params',key);
   }
+  // Keep editable base keys separate from the resolved poses used for drawing.
+  let pass=0,motionOpen=false,displayedTrack,displayedRule;
+  const absoluteTime=()=>pass*project.duration+t;
+  const resolved=tr=>Animator.resolve(tr,tr.motion?absoluteTime():t,points);
+  const randomSeed=()=>Math.floor(Math.random()*2147483648);
+  function motionTab(open) {
+    motionOpen=open;
+    $('baseTab').setAttribute('aria-pressed',!open);$('motionTab').setAttribute('aria-pressed',open);
+    $('basePanel').hidden=open;$('motionPanel').hidden=!open;
+  }
+  $('baseTab').onclick=()=>{motionTab(false);inspect();};
+  $('motionTab').onclick=()=>{motionTab(true);motionInspector();inspect();};
+  $('motionPass').onchange=e=>{pause();pass=clamp(Math.round(+e.target.value)||1,1,999999)-1;refresh();};
+  function motionInspector() {
+    const tr=track();if(!tr) return;
+    const m=tr.motion,shape=tr.obj.shape,limits=Animator.limits(shape);
+    const parent=$('motionFields');
+    $('motionTab').textContent=m?'Motion •':'Motion';$('motionNote').hidden=!m;
+    if(displayedTrack===tr && displayedRule===m) return;
+    displayedTrack=tr;displayedRule=m;parent.replaceChildren();
+    function el(root,tag,text='',cls='') {
+      const e=document.createElement(tag);e.textContent=text;e.className=cls;root.append(e);return e;
+    }
+    function card(title) {
+      const box=el(parent,'div','','motionCard');el(box,'strong',title);return box;
+    }
+    function button(root,label,fn,cls='') {
+      const b=el(root,'button',label,cls);b.type='button';b.onclick=fn;return b;
+    }
+    function modify(fn) {
+      const next=copy(m);fn(next);
+      try {Animator.validateMotion(next,shape);}
+      catch {displayedTrack=null;motionInspector();note('Check the range or list of values.',true);return;}
+      change(()=>{tr.motion=next;});note('Motion updated · '+tr.obj.obj_id);
+    }
+    function select(root,label,items,value,onchange) {
+      const input=el(el(root,'label',label),'select');input.setAttribute('aria-label',label);
+      for(const [k,text] of Object.entries(items)) input.add(new Option(text,k));
+      input.value=value;input.onchange=()=>onchange(input.value);return input;
+    }
+    function number(root,label,v,low,high,fn,integer=false) {
+      const e=el(el(root,'label',label),'input');e.type='number';e.value=v;
+      e.min=low;e.max=high;e.step=integer?'1':'any';e.title=`${low} – ${high}`;
+      e.onchange=()=>{if(!e.value||!e.checkValidity()){e.value=v;note(`${label}: use ${low} to ${high}`,true);return;}fn(e.valueAsNumber);};
+    }
+    const newMotion=()=>({seed:randomSeed(),period:clamp(project.duration,.05,3600),gap:0,trail:0,loop:'repeat',drivers:[]});
+    if(!m) {
+      const box=card('Object motion');
+      el(box,'small','Add an independent loop, movement, trails or dynamic values. Your keyframes stay editable.');
+      button(box,'Enable motion',()=>change(()=>{tr.motion=newMotion();}),'primary');
+      if(shape==='plane') button(box,'Start with random sweep',()=>change(()=>{
+        tr.motion=copy(example('Random Plane Scan').tracks[0].motion);
+        tr.motion.seed=randomSeed();
+      }));
+      return;
+    }
+    const timing=card('Timing');
+    select(timing,'Loop',{repeat:'Repeat',pingpong:'Ping-pong',once:'Once'},m.loop,v=>modify(n=>n.loop=v));
+    number(timing,'Length (s)',m.period,.05,3600,v=>modify(n=>n.period=v));
+    number(timing,'Gap (s)',m.gap,0,3600,v=>modify(n=>n.gap=v));
+    el(timing,'small',`One pass: ${+(m.period+m.trail+m.gap).toFixed(3)} s · independent of the timeline loop.`);
+    if(tr.keyframes.some(k=>k.time>m.period)) el(timing,'small','Some keys lie beyond this object’s length.','motionHint');
+    const movement=card('Behaviors');
+    select(movement,'Sweep',{off:'Off',x:'X',y:'Y',z:'Z',xy:'Random X / Y',xz:'Random X / Z',yz:'Random Y / Z',xyz:'Random X / Y / Z',...(shape==='plane'?{angle:'Random 3D angle'}:{})},m.sweep?.axes||'off',v=>modify(n=>{
+      if(v==='off') delete n.sweep;else n.sweep={axes:v,direction:n.sweep?.direction||'forward'};
+    }));
+    if(m.sweep) {
+      select(movement,'Direction',{forward:'Low → high',reverse:'High → low',random:'Random each pass'},m.sweep.direction,v=>modify(n=>n.sweep.direction=v));
+      el(movement,'small',m.sweep.axes==='angle'?'Each pass picks a new tilt and rotation, then crosses the tree from the first LED to the last.':shape==='plane'?'Uses the tree’s full span. Sweep sets the plane orientation and softens the band. Thickness is relative to the chosen axis.':'Overrides position along the chosen axis using the current tree’s bounds.');
+    }
+    number(movement,'Trail fade (s)',m.trail,0,30,v=>modify(n=>n.trail=v));
+    if(m.trail) el(movement,'small','The trail fades before the next pass. Set to 0 to disable.');
+    const drivers=card('Dynamic properties');
+    const names={color:'Color',...Object.fromEntries(Object.entries(limits).map(([k,v])=>[k,v[3]]))};
+    const available=Object.keys(names).filter(k=>!m.drivers.some(d=>d.target===k));
+    function driver(target,mode) {
+      const [v,min,max]=limits[target]||[0,0,360];
+      const common={target,mode,trigger:'loop'};
+      if(mode==='palette') return {...common,values:['#ff264f','#22df89','#ffd379']};
+      if(mode==='hsv') return {...common,lo:0,hi:360,saturation:.85,value:1};
+      if(mode==='choice') return {...common,values:[min,v,max]};
+      const end=['x','y','z','opacity'].includes(target)?1:Math.min(max,v>0?v*2:max);
+      return {...common,lo:min,hi:end,...(['noise','sine'].includes(mode)?{seconds:2}:{})};
+    }
+    if(available.length) select(drivers,'Add rule',{'':'Choose property…',...Object.fromEntries(available.map(k=>[k,names[k]]))},'',k=>{
+      if(k) modify(n=>n.drivers.unshift(driver(k,k==='color'?'hsv':k==='opacity'?'sine':'range')));
+    });
+    el(drivers,'small','Rules override base keys. X, Y and Z use 0–1 from the lowest to highest mapped LED on each axis.');
+    m.drivers.forEach((d,i)=>{
+      const box=card(names[d.target]),color=d.target==='color';
+      const update=(key,v)=>modify(n=>n.drivers[i][key]=v);
+      const modes=color?{hsv:'Random HSV',palette:'Random palette'}:{range:'Random range',choice:'Random choice',ramp:'Linear ramp',sine:'Oscillate',noise:'Smooth noise'};
+      select(box,'Source',modes,d.mode,v=>modify(n=>n.drivers[i]=driver(d.target,v)));
+      if(d.mode==='palette') {
+        const row=el(box,'div','','motionPalette');
+        d.values.forEach((v,k)=>{
+          const e=el(row,'input');e.type='color';e.value=v;e.setAttribute('aria-label','Color '+(k+1));
+          e.onchange=()=>modify(n=>n.drivers[i].values[k]=e.value);
+        });
+        if(d.values.length<8) button(row,'+',()=>modify(n=>n.drivers[i].values.push('#ffffff'))).title='Add color';
+        if(d.values.length>1) button(row,'−',()=>modify(n=>n.drivers[i].values.pop())).title='Remove last color';
+      } else if(d.mode==='choice') {
+        const e=el(el(box,'label','Choices'),'input');e.type='text';e.value=d.values.join(', ');
+        e.onchange=()=>update('values',e.value.split(',').map(v=>v.trim()?Number(v):NaN));
+        el(box,'small',`Up to 8 comma-separated values (${limits[d.target][1]} to ${limits[d.target][2]}).`);
+      } else {
+        const [,lo,hi]=limits[d.target]||[0,0,360];
+        number(box,color?'Hue from (°)':'From',d.lo,lo,hi,v=>update('lo',v));
+        number(box,color?'Hue to (°)':'To',d.hi,lo,hi,v=>update('hi',v));
+        if(color) {
+          number(box,'Saturation (%)',d.saturation*100,0,100,v=>update('saturation',v/100));
+          number(box,'Brightness (%)',d.value*100,0,100,v=>update('value',v/100));
+        }
+      }
+      if(!['ramp','sine','noise'].includes(d.mode)) select(box,'Choose',{loop:'Each loop',start:'At start',key:'Each keyframe',interval:'On interval'},d.trigger,v=>modify(n=>{
+        n.drivers[i].trigger=v;if(v==='interval') n.drivers[i].seconds??=1;
+      }));
+      if(['sine','noise'].includes(d.mode)||d.trigger==='interval') number(box,'Interval (s)',d.seconds,.05,3600,v=>update('seconds',v));
+      if(m.sweep && ((m.sweep.axes==='angle'?['x','y','z'].includes(d.target):m.sweep.axes.includes(d.target))||['yaw_deg','pitch_deg'].includes(d.target)))
+        el(box,'small',m.sweep.axes==='angle'?'Random angle controls position and orientation.':'Sweep takes priority on its active axis.','motionHint');
+      button(box,'Remove rule',()=>modify(n=>n.drivers.splice(i,1)),'removeRule');
+    });
+    const seed=card('Random sequence');
+    select(seed,'Playback',{fixed:'Fixed seed',fresh:'New each start'},m.fresh?'fresh':'fixed',v=>modify(n=>n.fresh=v==='fresh'));
+    number(seed,'Seed',m.seed,0,2147483647,v=>modify(n=>n.seed=v),true);
+    button(seed,'Reroll sequence',()=>modify(n=>n.seed=randomSeed()));
+    el(seed,'small','The editor keeps the seed fixed for scrubbing. New each start varies the sequence in Controls and on the tree.');
+    button(parent,'Remove motion',()=>change(()=>{delete tr.motion;}));
+  }
   function inspect() {
     const tr=track(),shape=tr?.obj.shape;
     $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
@@ -1066,7 +1362,7 @@ function createEditor() {
     $('rgb').hidden=s.color.mode!=='rgb';$('channel').hidden=!$('rgb').hidden;
     $('rgb').value='#'+s.color.rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
     for(const {slider,number,group,key} of fields) slider.value=number.value=+s[group][key].toFixed(4);
-    $('auto').textContent=current()?'Editing key at '+t.toFixed(3)+' s':'Editing here creates a keyframe.';
+    $('auto').textContent=motionOpen?'Motion applies to the entire object.':current()?'Editing key at '+t.toFixed(3)+' s':'Editing here creates a keyframe.';
   }
 
   // Keep pointer capture on the scroll container while moving keys across rows.
@@ -1131,16 +1427,22 @@ function createEditor() {
     });
   }
   function cursor() {
+    $('motionPass').value=pass+1;
+    const active=track();
+    if(active?.motion) {
+      const s=resolved(active);
+      $('motionLive').textContent=`Loop ${s.cycle+1}  ·  ${!s.visible?'Rest':s.after?'Fading':s.axis?`${s.axis} ${s.back?'←':'→'}`:'Active'}  ·  ${s.pos.map(n=>n.toFixed(2)).join(', ')}`;
+    } else $('motionLive').textContent='';
     $('time').value=+t.toFixed(4);
     rows.style.setProperty('--cursor',100*t/project.duration+'%');
     [...$('objects').children].forEach((b,i)=>{
-      const tr=project.tracks[i],s=at(tr,t);
+      const tr=project.tracks[i],s=resolved(tr);
       b.firstChild.style.background=`rgb(${Animator.rgb(s.color,t/project.duration).join(',')})`;
       const info=tr.obj.shape+' · Layer '+s.layer+(s.visible?'':' · Hidden');
       const caption=b.querySelector('small');if(caption.textContent!==info) caption.textContent=info;
     });
     rows.querySelectorAll('i').forEach((dot,i)=>{
-      const s=at(project.tracks[i],t);
+      const s=resolved(project.tracks[i]);
       dot.style.background=s.visible?`rgb(${Animator.rgb(s.color,t/project.duration).join(',')})`:'#56675b';
     });
     rows.querySelectorAll('.diamond').forEach(el=>el.classList.toggle('here',
@@ -1213,12 +1515,15 @@ function createEditor() {
       rows.querySelector('.here')?.scrollIntoView({block:'nearest',inline:'center'});
     };
   }
-  $('start').onclick=()=>{pause();t=0;scroller.scrollLeft=0;refresh();};
+  $('start').onclick=()=>{pause();pass=0;t=0;scroller.scrollLeft=0;refresh();};
   function pause() {
     playing=false;cancelAnimationFrame(raf);$('play').textContent='▶ Play';
   }
   function tick(now) {
-    if(now-last>=32) {t=(t+(now-last)*Number($('speed').value)/1000)%project.duration;last=now;draw();inspect();}
+    if(now-last>=32) {
+      const time=t+(now-last)*Number($('speed').value)/1000;
+      pass+=Math.floor(time/project.duration);t=time%project.duration;last=now;draw();inspect();
+    }
     raf=requestAnimationFrame(tick);
   }
   $('play').onclick=()=>{
@@ -1275,8 +1580,8 @@ function createEditor() {
     if(!nearest) return;
     const q=nearest[4],matches=[];
     project.tracks.forEach((tr,i)=>{
-      const s=at(tr,t);
-      if(s.visible && Animator.influence(tr.obj.shape,s.params)(...q.map((v,k)=>v-s.pos[k]))>0)
+      const s=resolved(tr);
+      if(s.visible && Animator.exposure(tr,absoluteTime(),points,s)(...q)>0)
         matches.push({i,layer:s.layer});
     });
     if(!matches.length) return;
@@ -1356,7 +1661,7 @@ function createEditor() {
     }
     const delta=t-previewTime+(playing && t<previewTime?project.duration:0);
     previewTime=t;
-    const colors=preview.render(project,t,delta);
+    const colors=preview.render(project,t,delta,undefined,absoluteTime());
     const dots=hits=points.map((q,i)=>[...projectPoint(q),colors[i],q]).sort((a,b)=>b[2]-a[2]);
     function dot(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.fill();}
     const size=clamp(s*.019,2,6);
@@ -1365,7 +1670,10 @@ function createEditor() {
       const c=rgb.map(Math.round).join(',');
       dot(x,y,size*2.7,`rgba(${c},.09)`);dot(x,y,size*1.6,`rgba(${c},.2)`);dot(x,y,size,`rgb(${c})`);
     }
-    if(track() && $('wire').checked) wireframe(track().obj.shape,at(track(),t),line);
+    if(track() && $('wire').checked) {
+      const pose=resolved(track());
+      if(pose.visible) wireframe(track().obj.shape,pose,line);
+    }
   }
   function refresh() {
     showOrigin();
@@ -1374,7 +1682,8 @@ function createEditor() {
     $('title').value=project.name;$('duration').value=project.duration;$('time').max=project.duration;
     $('ledInfo').textContent=points.length+' LEDs · '+source;
     $('defaultLED').hidden=points===defaultPoints;
-    lanes();inspect();draw();
+    $('passLabel').hidden=!project.tracks.some(tr=>tr.motion);
+    motionInspector();lanes();inspect();draw();
   }
   new ResizeObserver(()=>{if(!$('studio').hidden){lanes();draw();}}).observe(canvas);
   options();

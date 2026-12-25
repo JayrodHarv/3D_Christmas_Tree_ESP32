@@ -1,5 +1,6 @@
 #pragma once
 #include "background.h"
+#include "motion.h"
 // Hardware-independent Tree Studio playback. No allocation during rendering.
 #include <ArduinoJson.h>
 #include <cmath>
@@ -14,6 +15,7 @@ struct Vec { float x,y,z; };
 enum Shape { sphere, plane, cone, spiral, ambient };
 struct Key {
     float time;
+    float opacity=1,progress=0,band=0;
     Vec pos;
     float rgb[3];
     float radius,falloff,height,tube,turns,phase,yaw,pitch;
@@ -55,6 +57,7 @@ struct Track {
     Shape shape;
     int count;
     std::unique_ptr<Key[]> keys;
+    std::unique_ptr<motion::Rule> rule;
     Key at(float t) const {
         if(t<=keys[0].time) return keys[0];
         for(int i=1;i<count;i++) if(t<=keys[i].time) {
@@ -98,6 +101,10 @@ struct Movie {
             else if(!strcmp(kind,"spiral")) tr.shape=spiral;
             else if(!strcmp(kind,"ambient")) tr.shape=ambient;
             else return "Unknown animation shape";
+            if(row["motion"].is<JsonVariant>()) {
+                tr.rule.reset(new(std::nothrow) motion::Rule{});
+                if(!tr.rule || !motion::parse(row["motion"],kind,*tr.rule)) return "Invalid object motion or insufficient memory";
+            }
             JsonArray keys=row["keyframes"];
             if(keys.size()>maxKeys) return "Playback supports 64 keys per object";
             tr.count=keys.size()?keys.size():1;tr.keys.reset(new(std::nothrow) Key[tr.count]);
@@ -114,6 +121,93 @@ struct Movie {
     }
 };
 inline float clamp01(float x){return fminf(1,fmaxf(0,x));}
+// Resolve in normalized map space. Keyframes remain the editable base pose.
+struct Scan { Vec normal; float low,span; };
+// Project real LEDs, not bounding-box corners. Trail samples reuse this range.
+inline Scan angledScan(const motion::Rule& m,uint32_t cycle,const Vec* points,int size) {
+    float yaw=360*rad*motion::sample(m.seed,0,cycle),z=motion::sample(m.seed,20,cycle);
+    float r=sqrtf(1-z*z);
+    Vec n={r*cosf(yaw),r*sinf(yaw),z};
+    float low=INFINITY,high=-INFINITY;
+    for(int i=0;i<size;i++) {
+        const Vec& p=points[i];
+        float d=p.x*n.x+p.y*n.y+p.z*n.z;
+        low=fminf(low,d);high=fmaxf(high,d);
+    }
+    return {n,low,high-low};
+}
+inline Key pose(const Track& tr,const motion::Bounds& box,uint32_t cycle,double local,const Scan& scan) {
+    const auto& m=*tr.rule;
+    float t=(m.loop==1 && cycle%2)?m.period-local:local;
+    Key k=tr.at(t);k.progress=t/m.period;
+    const double elapsed=cycle*(m.period+m.gap+m.trail)+local;
+    float* xyz[]={&k.pos.x,&k.pos.y,&k.pos.z};
+    for(int i=0;i<m.count;i++) {
+        const auto& d=m.drivers[i];
+        const double step=elapsed/d.seconds;
+        uint32_t tick=uint32_t(floor(step+1e-7)),event=cycle;
+        if(d.trigger==motion::Start) event=0;
+        if(d.trigger==motion::Interval) event=tick;
+        if(d.trigger==motion::Keyframe) {
+            event=cycle*65;
+            for(int j=0;j<tr.count;j++) if(tr.keys[j].time<=t) ++event;
+        }
+        float u=motion::sample(m.seed,d.target+2,event);
+        if(d.mode==motion::Ramp) u=k.progress;
+        if(d.mode==motion::Sine) u=.5-.5*cos(6.283185307179586*step);
+        if(d.mode==motion::Noise) {
+            float f=step-tick;
+            u=mix(motion::sample(m.seed,d.target+2,tick),motion::sample(m.seed,d.target+2,tick+1),f*f*(3-2*f));
+        }
+        float v=d.count?d.values[int(u*d.count)]:mix(d.lo,d.hi,u);
+        switch(d.target) {
+            case 0:case 1:case 2:*xyz[d.target]=box.low[d.target]+v*box.span[d.target];break;
+            case 3:k.opacity=v;break;
+            case 4:case 9:k.radius=v;break;
+            case 5:k.falloff=v;break;
+            case 6:case 15:k.tube=v;break;
+            case 7:k.yaw=v;k.angles=true;break;
+            case 8:k.pitch=v;k.angles=true;break;
+            case 10:k.height=v;break;
+            case 11:k.dir.x=v;break;
+            case 12:k.dir.y=v;break;
+            case 13:k.dir.z=v;break;
+            case 14:k.turns=v;break;
+            case 16:k.phase=v;break;
+            case 17:
+                k.channel=0;
+                for(int c=0;c<3;c++) {
+                    if(d.mode==motion::Palette) k.rgb[c]=(uint32_t(v)>>(16-8*c))&255;
+                    else {
+                        const int shift[]={0,4,2};
+                        float hue=clamp01(fabsf(fmodf(v/60+shift[c],6)-3)-1);
+                        k.rgb[c]=255*d.brightness*(1+(hue-1)*d.saturation);
+                    }
+                }
+                break;
+        }
+    }
+    if(m.angled) {
+        bool back=m.direction==1 || (m.direction==2 && motion::sample(m.seed,1,cycle)<.5f);
+        k.angles=false;k.dir=scan.normal;
+        const float centerZ=box.span[2]*.5f;
+        const float offset=scan.low+(back?1-k.progress:k.progress)*scan.span-centerZ*k.dir.z;
+        k.pos={offset*k.dir.x,offset*k.dir.y,centerZ+offset*k.dir.z};
+        k.band=fmaxf(1e-6f,k.tube*scan.span*.5f);
+    } else if(m.mask) {
+        int axes[3],n=0;
+        for(int i=0;i<3;i++) if((m.mask&(1<<i)) && box.span[i]>1e-6f) axes[n++]=i;
+        if(!n) axes[0]=m.mask&1?0:m.mask&2?1:2;
+        int a=axes[int(motion::sample(m.seed,0,cycle)*n)];
+        bool back=m.direction==1 || (m.direction==2 && motion::sample(m.seed,1,cycle)<.5f);
+        *xyz[a]=box.low[a]+(back?1-k.progress:k.progress)*box.span[a];
+        if(tr.shape==plane) {
+            k.angles=false;k.dir={float(a==0),float(a==1),float(a==2)};
+            k.band=fmaxf(1e-6f,k.tube*box.span[a]*.5f);
+        }
+    }
+    return k;
+}
 inline void prepare(Key& k,Shape shape,float phase,Vec* path) {
     if(k.channel==6) {
         const int shift[]={0,4,2};
@@ -142,6 +236,7 @@ inline float light(Vec p,Shape shape,const Key& k,const Vec* path) {
     float d=x*k.dir.x+y*k.dir.y+z*k.dir.z;
     float dist=0;
     if(shape==ambient) return 1;
+    if(shape==plane && k.band>0) return clamp01(1-fabsf(d)/k.band);
     if(shape==plane) return d<=0 && -d<=k.tube;
     if(shape==sphere) dist=sqrtf(x*x+y*y+z*z)-k.radius;
     if(shape==cone) {
@@ -168,7 +263,10 @@ inline float light(Vec p,Shape shape,const Key& k,const Vec* path) {
 template<int N> struct Renderer {
     int size=0;
     Vec points[N],path[200];
+    motion::Bounds box{};
+    float exposure[N];
     Key states[maxTracks];
+    Scan scans[maxTracks];
     float pixels[N][3],sum[N][3],coverage[N];
     template<class Point> void normalize(const Point* raw,int n) {
         size=0;if(n<=0 || n>N) return;
@@ -180,13 +278,24 @@ template<int N> struct Renderer {
         float span=fmaxf(hi[0]-lo[0],fmaxf(hi[1]-lo[1],hi[2]-lo[2]))*.5f;
         if(!span) span=1;
         for(int i=0;i<n;i++) points[i]={(raw[i].x-(lo[0]+hi[0])*.5f)/span,(raw[i].y-(lo[1]+hi[1])*.5f)/span,(raw[i].z-lo[2])/span};
+        for(int i=0;i<3;i++) {
+            box.span[i]=(hi[i]-lo[i])/span;
+            box.low[i]=i==2?0:-box.span[i]*.5f;
+        }
         size=n;
     }
-    void render(const Movie& movie,float t,bool keepBase=false) {
+    void render(const Movie& movie,float t,bool keepBase=false,double elapsed=-1) {
+        if(elapsed<0) elapsed=t;
         if(!keepBase) memset(pixels,0,sizeof pixels);
         int order[maxTracks],n=0;
         for(int i=0;i<movie.count;i++) {
-            states[i]=movie.tracks[i].at(t);
+            const Track& tr=movie.tracks[i];
+            if(tr.rule) {
+                auto& m=*tr.rule;auto clock=motion::clock(m,elapsed);
+                if(clock.local>m.period+m.trail) continue;
+                if(m.angled) scans[i]=angledScan(m,clock.cycle,points,size);
+                states[i]=pose(tr,box,clock.cycle,fmin(m.period,clock.local),scans[i]);
+            } else states[i]=tr.at(t);
             if(!states[i].visible) continue;
             int j=n++;
             while(j && states[order[j-1]].layer>states[i].layer){order[j]=order[j-1];--j;}
@@ -197,9 +306,26 @@ template<int N> struct Renderer {
             int layer=states[order[j]].layer;
             while(j<n && states[order[j]].layer==layer) {
                 int index=order[j++];Key& k=states[index];Shape shape=movie.tracks[index].shape;
-                prepare(k,shape,t/movie.duration,path);
+                const auto& tr=movie.tracks[index];auto m=tr.rule.get();
+                prepare(k,shape,m?k.progress:t/movie.duration,path);
+                const bool trail=m && m->trail>0;
+                if(trail) {
+                    const auto clock=motion::clock(*m,elapsed);
+                    const double after=fmax(0.,clock.local-m->period);
+                    for(int i=0;i<size;i++) exposure[i]=light(points[i],shape,k,path)*k.opacity*(1-after/m->trail);
+                    for(int n=1;n<8;n++) {
+                        double age=after+(m->trail-after)*n/8;
+                        if(age>clock.local) break;
+                        Key past=pose(tr,box,clock.cycle,clock.local-age,scans[index]);
+                        if(!past.visible) continue;
+                        prepare(past,shape,past.progress,path);
+                        float weight=past.opacity*(1-age/m->trail);
+                        for(int i=0;i<size;i++) if(weight>exposure[i])
+                            exposure[i]=fmaxf(exposure[i],weight*light(points[i],shape,past,path));
+                    }
+                }
                 for(int i=0;i<size;i++) {
-                    float b=light(points[i],shape,k,path);
+                    float b=trail?exposure[i]:light(points[i],shape,k,path)*k.opacity;
                     coverage[i]=fmaxf(coverage[i],b);
                     for(int c=0;c<3;c++) sum[i][c]+=b*k.rgb[c];
                 }

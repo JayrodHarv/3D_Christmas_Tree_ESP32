@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 #include <cstring>
 #include "../anim/background.h"
+#include "../anim/motion.h"
 #include <cmath>
 
 namespace animation_file {
@@ -21,6 +22,7 @@ inline int readByte(std::istream& in) { return in.get(); }
 template<class Input> bool validProject(Input& in) {
     JsonDocument filter, doc;
     filter["background"]=true;
+    filter["tracks"][0]["motion"]=true;
     filter["duration"] = true;
     filter["tracks"][0]["obj"]["shape"] = true;
     if (filter.overflowed() || deserializeJson(doc, in, DeserializationOption::Filter(filter))) return false;
@@ -29,6 +31,10 @@ template<class Input> bool validProject(Input& in) {
     if (!(duration > 0) || !std::isfinite(duration) || !doc["tracks"].is<JsonArray>()) return false;
     for (JsonVariant track : doc["tracks"].as<JsonArray>()) {
         const char* shape = track["obj"]["shape"] | "";
+        if(track["motion"].is<JsonVariant>()) {
+            motion::Rule rule;
+            if(!motion::parse(track["motion"],shape,rule)) return false;
+        }
         if (strcmp(shape,"sphere") && strcmp(shape,"plane") && strcmp(shape,"spiral") && strcmp(shape,"cone")) return false;
     }
     int c;

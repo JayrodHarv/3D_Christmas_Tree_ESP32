@@ -6,6 +6,9 @@
 int main() {
     using namespace animation_file;
     assert(validName("Winter lights-1_2"));
+    std::ifstream sweep("random_plane_scan.json");assert(validProject(sweep));
+    std::istringstream invalidMotion(R"({"duration":2,"tracks":[{"obj":{"shape":"plane"},"motion":{"period":0}}]})");
+    assert(!validProject(invalidMotion));
     std::istringstream good(R"({"duration":5,"tracks":[],"background":"Plane"})");
     std::istringstream bad(R"({"duration":5,"tracks":[],"background":"unknown"})");
     assert(validProject(good) && !validProject(bad));

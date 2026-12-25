@@ -6,6 +6,21 @@
 int main(int argc,char** argv) {
     using namespace scene;
     static Renderer<550> renderer;
+    if(argc==2 && std::string(argv[1])=="--motion") {
+        JsonDocument data;
+        assert(!deserializeJson(data,std::cin));
+        Vec coords[550];int n=0;
+        for(JsonArray p:data["points"].as<JsonArray>()) {
+            assert(n<550);coords[n++]={p[0].as<float>(),p[1].as<float>(),p[2].as<float>()};
+        }
+        renderer.normalize(coords,n);
+        Movie movie{};assert(!movie.load(data));
+        for(double time:data["times"].as<JsonArray>()) {
+            renderer.render(movie,fmod(time,movie.duration),false,time);
+            for(int i=0;i<n;i++) for(float v:renderer.pixels[i]) std::cout<<v<<' ';
+        }
+        return 0;
+    }
     JsonDocument map;
     std::ifstream input("corrected.json");
     assert(!deserializeJson(map,input));

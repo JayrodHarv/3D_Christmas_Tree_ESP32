@@ -117,6 +117,8 @@ void scheduler_status(JsonDocument& doc) {
     doc["paused"]=anim_is_paused();
     doc["powered"]=current.length()>0 || current_effect!=FX_OFF || scan_state()!=SCAN_IDLE;
     doc["position_seconds"]=anim_current_time();
+    doc["elapsed_seconds"]=anim_elapsed();
+    doc["run_seed"]=anim_seed();
     doc["animation"]=current;
     doc["next_animation"]=next;
     doc["shuffle"]=shuffled;

@@ -467,3 +467,24 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
   #setup .line {flex-wrap:wrap}
   #setup .btn-grid button {padding:8px 4px;min-width:0}
 }
+/* Per-object motion editor */
+.inspectorTabs {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#101218;border-radius:9px;margin:6px 0 10px}
+#studio .inspectorTabs button {border-color:transparent;background:none;color:var(--text-dim)}
+#studio .inspectorTabs button[aria-pressed=true] {background:#393353;color:#e5deff}
+#studio #motionPass {width:64px}
+#motionFields {display:grid;gap:10px}
+#studio .motionCard {padding:11px;border:1px solid #32394a;border-radius:10px;background:#121620;display:grid;gap:8px;min-width:0}
+#studio .motionCard strong {margin:0;color:#d4dbee}
+#studio .motionCard label,.motionRow {display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;font-size:13px;color:#bdc5d9}
+#studio .motionCard select {max-width:65%;text-overflow:ellipsis}
+#studio .motionCard input[type=number] {width:98px}
+#studio .motionCard input[type=text] {width:65%}
+#studio .motionCard button {padding:5px 9px}
+#studio .motionCard .removeRule {color:#ffacae;font-size:12px;background:transparent;border:0}
+#studio .motionCard select:only-child {width:100%;max-width:100%}
+#motionLive,#motionNote,#motionFields small {display:block;line-height:1.45;color:var(--text-dim);font-size:12px}
+#motionLive:not(:empty) {margin:0 0 10px;padding:8px 10px;border-radius:7px;color:#d0c5ff;background:#28243c;font-variant-numeric:tabular-nums}
+#studio .motionPalette {display:flex;gap:5px;flex-wrap:wrap}
+#studio .motionPalette input[type=color] {width:36px;height:33px;padding:3px}
+#studio .motionCard .motionHint {color:#f3cd92}
+#studio .motionCard input:invalid {border-color:#e69b71}

@@ -22,3 +22,5 @@ void anim_tick();
 bool anim_is_playing();
 float anim_duration();
 float anim_current_time();
+double anim_elapsed();
+uint32_t anim_seed();

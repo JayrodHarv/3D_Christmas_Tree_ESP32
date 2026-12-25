@@ -135,6 +135,17 @@ Open `data/index.html` locally, or choose **Animator** in the updated control pa
 3. Click the timeline and change a property to create a key automatically. **Add key** captures the pose without changing it. Drag diamonds to retime them; dropping onto another key replaces it. Shift-scroll zooms; **Fit** resets zoom. Use **[** and **]** to jump between keys.
 4. Choose RGB or one of six channels. Colors add within a layer; higher layers cover lower ones according to brightness. Use Ctrl+Z / Ctrl+Y for undo / redo.
 
+#### Motion: build a random plane scan
+
+Open **Animator → Library → Examples → Random Plane Scan**, select **Sweep**, then open **Motion**. Or add a plane and choose **Motion → Start with random sweep**. This is an ordinary editable plane, not the Plane background. Each pass picks a random 3D angle, direction and hue. Switch **Motion → Behaviors → Sweep** to **Random X / Y / Z** for axis-aligned passes. It travels for five seconds and fades for 0.8 seconds.
+
+- Try restricting the axes to Z for a vertical scan. Change the period for a faster sweep or add a gap between passes. These times belong to the object, not the autoplay queue.
+- Add dynamic properties to any shape. For example, vary a sphere’s radius with smooth noise and pulse its opacity with a sine wave. Remove a rule to reveal the original keyframed value.
+- A fixed seed lets you scrub back to the same result. Select **Playback → New each start** for a different sequence on each playback in Controls or on the tree. The editor stays repeatable.
+- Preview with **Import LEDs** or **Tree LEDs**. The animation saves rules, not LED positions or frames. Each physical tree still needs its own coordinate map and sufficient firmware LED capacity.
+
+Use the web editor and matching firmware for motion projects. The older Python editor does not implement the rules. See [the example file](random_plane_scan.json) and [motion format](Tree_Animation_Format_Specification.md#motion).
+
 #### Where work is saved
 
 - **Save to computer** exports a portable `.json` file. Browsers with a secure file picker let you choose a path; Firefox and ordinary HTTP connections use the browser download settings. **Import JSON** opens it again. This works offline and does not change the tree slot being edited.
