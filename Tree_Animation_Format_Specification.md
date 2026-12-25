@@ -2,7 +2,7 @@
 
 ## Overview
 
-This format describes keyframe-based animations consisting of one or more geometric objects (tracks). Each file defines a named animation with a fixed duration, containing a list of tracks — one per animated object.
+This format describes keyframe-based animations with geometric objects (tracks) and an optional procedural background. Each file defines a named animation with a fixed duration, containing a list of tracks — one per animated object.
 
 ---
 
@@ -20,7 +20,16 @@ This format describes keyframe-based animations consisting of one or more geomet
 |------------|----------|----------|-------------|
 | `name`     | string   | yes      | Human-readable animation name |
 | `duration` | number   | yes      | Total animation length in seconds |
-| `tracks`   | array    | yes      | One or more Track objects (see below) |
+| `tracks`   | array    | yes      | Array of Track objects; may be empty with a background |
+| `background` | string | no | Tree Studio native generator below the lowest layer |
+
+### Tree Studio backgrounds
+
+```json
+{"name":"Plane","duration":5,"background":"Plane","tracks":[]}
+```
+
+Omit `background` for black. Allowed values: `Spiral`, `Rainbow`, `Spectrum`, `Twinkle`, `Wave`, `Plane`, `Solid` (white), `Random Color` (chosen at playback start). The renderer runs continuously as keyframes loop. Plane chooses an axis, direction and color each sweep; unlike the keyframed `plane` shape it has no fixed path. The file name does not select the generator. Older Python editors do not implement this optional field.
 
 ---
 

@@ -1,4 +1,5 @@
 #include "fx_wave.h"
+#include "effects.h"
 
 static const CRGB WAVE_COLORS[] = {
     CRGB::Red,
@@ -9,10 +10,10 @@ static const CRGB WAVE_COLORS[] = {
     CRGB::Purple,
 };
 
-void fx_wave_run(float phase) {
+void fx_wave_run(float delta) {
     // How far the wave front has advanced along the strand (in LED indices)
-    float time_s   = millis() / 1000.0f;
-    float wave_pos = fmodf(time_s * WAVE_SPEED, NUM_LEDS);
+    static float wave_pos=0;
+    wave_pos=fmodf(wave_pos+delta*WAVE_SPEED,NUM_LEDS);
 
     // Band size — how many LEDs each color occupies
     float band_size = (float)NUM_LEDS / WAVE_COLORS_COUNT;

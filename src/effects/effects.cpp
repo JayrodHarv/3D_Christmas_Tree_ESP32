@@ -1,4 +1,7 @@
 #include "effects.h"
+#include <atomic>
+
+#include "../anim/anim_player.h"
 #include "fx_spiral.h"
 #include "fx_rainbow.h"
 #include "fx_spectrum.h"
@@ -6,6 +9,11 @@
 #include "fx_wave.h"
 #include "fx_plane.h"
 #include "../leds/leds.h"
+
+// Shared by all built-in effects and the saved animation player.
+static std::atomic<unsigned> speedPercent{100};
+float playback_speed() { return speedPercent.load() * 0.01f; }
+void set_playback_speed(float speed) { speedPercent.store(unsigned(lroundf(speed*100))); }
 
 // ── State ─────────────────────────────────────────────────────────────────────
 Effect  current_effect = FX_SPIRAL;
@@ -32,23 +40,17 @@ void effects_init() {
 }
 
 void effects_set(Effect fx) {
+    if(anim_is_playing()) anim_unload();
+    effects_prepare(fx);
+}
+
+void effects_prepare(Effect fx) {
     FastLED.clear();
-    FastLED.show();
+    phase=0;
     current_effect = fx;
     // Call init for effects that need it
     if (fx == FX_PLANE) fx_plane_init();
     Serial.printf("Effect: %s\n", effects_name(fx));
-}
-
-void effects_next() {
-    // Cycle through all effects except FX_OFF and FX_COUNT
-    int next = ((int)current_effect + 1) % ((int)FX_OFF);
-    effects_set((Effect)next);
-}
-
-void effects_prev() {
-    int prev = ((int)current_effect - 1 + (int)FX_OFF) % (int)FX_OFF;
-    effects_set((Effect)prev);
 }
 
 void effects_brightness_up() {
@@ -68,21 +70,25 @@ const char* effects_name(Effect fx) {
     return EFFECT_NAMES[(int)fx];
 }
 
-void effects_run() {
+void effects_render(float delta) {
     switch (current_effect) {
         case FX_SPIRAL:   fx_spiral_run(phase);   break;
         case FX_RAINBOW:  fx_rainbow_run(phase);  break;
         case FX_SPECTRUM: fx_spectrum_run(phase);  break;
         case FX_TWINKLE:  fx_twinkle_run(phase);  break;
-        case FX_WAVE:     fx_wave_run(phase);      break;
-        case FX_PLANE:    fx_plane_run(phase);     break;
+        case FX_WAVE:     fx_wave_run(delta);      break;
+        case FX_PLANE:    fx_plane_run(phase,delta);     break;
         case FX_SOLID:    fill_solid(leds, NUM_LEDS, solid_color); break;
         case FX_OFF:      FastLED.clear();         break;
         default: break;
     }
 
-    phase += PHASE_STEP;
+    phase += PHASE_STEP * playback_speed();
     if (phase > 1.0f) phase -= 1.0f;
 
+}
+
+void effects_run() {
+    effects_render(playback_speed()/ANIMATION_FPS);
     FastLED.show();
 }

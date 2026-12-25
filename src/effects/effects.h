@@ -23,10 +23,12 @@ extern float   phase;
 
 // ── API ───────────────────────────────────────────────────────────────────────
 void effects_init();
+float playback_speed();
+void set_playback_speed(float speed);
 void effects_run();
 void effects_set(Effect fx);
-void effects_next();           // cycle to next effect
-void effects_prev();           // cycle to previous effect
+void effects_prepare(Effect fx);
+void effects_render(float delta);
 void effects_brightness_up();
 void effects_brightness_down();
 const char* effects_name(Effect fx);   // for serial debug

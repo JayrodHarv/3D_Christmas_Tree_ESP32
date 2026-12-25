@@ -1,12 +1,12 @@
 #include "fx_plane.h"
 #include <math.h>
 
-// ── Config ────────────────────────────────────────────────────────────────────
-#define PLANE_SPEED         0.4f    // units per second (coord space is -1 to 1)
-#define PLANE_THICKNESS     0.15f   // how thick the lit band is
-#define PLANE_FADE_SPEED    15      // how fast LEDs behind the plane fade out
-#define PLANE_TRAIL         true    // if true, LEDs fade after plane passes
-                                    // if false, they turn off instantly
+#include "effects.h"
+#include <mutex>
+
+static std::mutex planeLock;
+static uint32_t serial=0;
+static float center[3], scale[3];
 
 // ── Axes the plane can sweep along ───────────────────────────────────────────
 enum PlaneAxis { AXIS_X, AXIS_Y, AXIS_Z, AXIS_COUNT };
@@ -23,7 +23,6 @@ struct Plane {
 
 static Plane   s_plane;
 static bool    s_ready = false;
-static uint32_t s_last_update = 0;
 
 // ── Get the coordinate value for a given axis ─────────────────────────────────
 static float get_axis(int led_index, PlaneAxis axis) {
@@ -36,7 +35,20 @@ static float get_axis(int led_index, PlaneAxis axis) {
 }
 
 // ── Spawn a new plane at a random end of a random axis ────────────────────────
+void fx_plane_status(JsonDocument& doc) {
+    std::lock_guard<std::mutex> guard(planeLock);
+    if (!s_ready) return;
+    JsonObject p=doc["plane"].to<JsonObject>();
+    p["serial"]=serial;p["axis"]=int(s_plane.axis);
+    p["direction"]=s_plane.direction;p["position"]=s_plane.position;
+    p["speed"]=PLANE_SPEED;p["width"]=PLANE_THICKNESS;
+    p["fade"]=PLANE_FADE_SPEED;p["trail"]=PLANE_TRAIL;
+    auto rgb=p["rgb"].to<JsonArray>();
+    rgb.add(s_plane.color.r);rgb.add(s_plane.color.g);rgb.add(s_plane.color.b);
+}
+
 static void spawn_plane() {
+    ++serial;
     s_plane.axis      = (PlaneAxis)random(AXIS_COUNT);
     s_plane.direction = random(2) ? 1.0f : -1.0f;
     s_plane.position  = -s_plane.direction;   // start at the opposite end
@@ -51,25 +63,29 @@ static void spawn_plane() {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 void fx_plane_init() {
-    if (!coords_loaded) { s_ready = false; return; }
+    std::lock_guard<std::mutex> guard(planeLock);
+    if (!coords_loaded || !coord_count) { s_ready = false; return; }
+    // Raw scanner coordinates are not in the sweep's [-1,1] space.
+    for(int a=0;a<3;a++) {
+        float lo=get_axis(0,PlaneAxis(a)),hi=lo;
+        for(int i=1;i<coord_count;i++) {
+            float v=get_axis(i,PlaneAxis(a));lo=fminf(lo,v);hi=fmaxf(hi,v);
+        }
+        center[a]=(lo+hi)*.5f;scale[a]=hi>lo?2.f/(hi-lo):0;
+    }
     s_ready      = true;
-    s_last_update = millis();
     FastLED.clear();
     spawn_plane();
 }
 
 // ── Run ───────────────────────────────────────────────────────────────────────
-void fx_plane_run(float phase) {
+void fx_plane_run(float phase,float delta) {
+    std::lock_guard<std::mutex> guard(planeLock);
     if (!s_ready) {
         // Fallback — no coordinates loaded
         fill_rainbow(leds, NUM_LEDS, (uint8_t)(phase * 255), 7);
         return;
     }
-
-    // ── Delta time so speed is frame-rate independent ─────────────────────────
-    uint32_t now     = millis();
-    float    delta   = (now - s_last_update) / 1000.0f;
-    s_last_update    = now;
 
     // ── Advance plane position ────────────────────────────────────────────────
     s_plane.position += s_plane.direction * PLANE_SPEED * delta;
@@ -95,11 +111,12 @@ void fx_plane_run(float phase) {
     // ── Update LEDs ───────────────────────────────────────────────────────────
     if (PLANE_TRAIL) {
         // Fade all LEDs slightly each frame
-        fadeToBlackBy(leds, NUM_LEDS, PLANE_FADE_SPEED);
+        float retained=powf(1.f-PLANE_FADE_SPEED/256.f,delta*ANIMATION_FPS);
+        fadeToBlackBy(leds, NUM_LEDS, uint8_t(fminf(255,roundf(256*(1-retained)))));
     }
 
     for (int i = 0; i < coord_count; i++) {
-        float val  = get_axis(i, s_plane.axis);
+        float val = (get_axis(i,s_plane.axis)-center[s_plane.axis])*scale[s_plane.axis];
         float dist = fabsf(val - s_plane.position);
 
         if (dist < PLANE_THICKNESS) {

@@ -2,7 +2,7 @@
 
 ## PROJECT SUMMARY
 
-This project enables an ESP32 to display 3D animations on individually addressable LEDs wrapped around a Christmas tree. Create custom animations using a Python GUI editor, scan your tree's 3D coordinates using computer vision, and control everything via web interface or IR remote.
+This project enables an ESP32 to display 3D animations on individually addressable LEDs wrapped around a Christmas tree. Create custom animations in the browser or the original Python editor, scan your tree's 3D coordinates using computer vision, and control everything via web interface or IR remote.
 
 ## TABLE OF CONTENTS
 
@@ -20,7 +20,7 @@ This project enables an ESP32 to display 3D animations on individually addressab
 ## FEATURES
 
 - **[LED Control](#led-control)**: Display 3D animations on your tree with seamless animation switching
-- **[Web Interface](#web-interface)**: Real-time control, LED coordinates & animation upload
+- **[Web Interface](#web-interface)**: Real-time control, LED coordinate upload and local animation editing
 - **[IR Remote Control](#ir-remote-control)**: Control animations with a standard IR remote
 - **[Tree Scanning](#step-1-scan-tree-coordinates)**: Automatic 3D coordinate detection using OpenCV
 - **[Animation Editor](#step-2-create-animations)**: Professional GUI for creating complex 3D animations with keyframes
@@ -73,10 +73,7 @@ For the fastest setup with an existing LED coordinate file:
 
 2. **Run the web interface**: Open `http://<ESP32_IP>:80` in your browser
 
-3. **(Optional) Create animations**: Use the Tree Animator GUI
-   ```bash
-   python tree_animator.py
-   ```
+3. **Create animations offline**: Open `data/index.html` directly in a browser. No build, server, Python, or internet connection is needed for the Animator.
 
 ## USAGE GUIDE
 
@@ -131,55 +128,27 @@ python coordinate_corrector.py \
 
 ### Step 2: Create Animations
 
-The **Tree Animator** is a professional 3D animation editor with keyframe support.
+Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `candy_cane_swirl.json`. Press **Space** to preview it. The original `python tree_animator.py` editor remains available.
 
-**Launching the editor:**
+1. Choose **New**, **Import JSON**, or a saved project in **Library**. You can also drop a project or LED map on the editor. **Import LEDs** changes the preview map only.
+2. **Add object** creates a sphere, plane, cone or spiral. Select it in **Objects** or click a lit LED. Click the same LED again to cycle through overlapping objects, highest layer first. The checkmark, viewport label and highlighted timeline row identify the selection. Drag to orbit, right-drag to pan and scroll to zoom.
+3. Click the timeline and change a property to create a key automatically. **Add key** captures the pose without changing it. Drag diamonds to retime them; dropping onto another key replaces it. Shift-scroll zooms; **Fit** resets zoom. Use **[** and **]** to jump between keys.
+4. Choose RGB or one of six channels. Colors add within a layer; higher layers cover lower ones according to brightness. Use Ctrl+Z / Ctrl+Y for undo / redo.
 
-```bash
-python tree_animator.py
-```
+#### Where work is saved
 
-**Basic workflow:**
+- **Save to computer** exports a portable `.json` file. Browsers with a secure file picker let you choose a path; Firefox and ordinary HTTP connections use the browser download settings. **Import JSON** opens it again. This works offline and does not change the tree slot being edited.
+- Edits and imported preview coordinates stay in memory only. Save to the computer or tree before closing the page.
+- **Save to tree** appears enabled on the updated tree web app. Select a tree entry, edit it, then choose **Update tree** to replace that file. No playback starts. Changing the project title does not rename its storage slot. **Save copy** can create a separate tree entry and switch to it, or export a renamed file. **Refresh** updates the list; **Revert** reopens the saved version. The editor prompts before discarding unsaved edits.
+- Ctrl+S updates the open tree slot or saves to the computer for any other project. Ctrl+Shift+S opens Save copy with the computer selected. A stale revision or duplicate name is rejected rather than overwriting a different version.
 
-1. **Import LED coordinates**: 
-   - File → Import LED Coordinates…
-   - Select your `coords.json` file
+Firmware serves `GET /animations`, `GET /animation?name=...`, and `PUT /animation?name=...&rev=...` (JSON body; `new` for creation, otherwise `X-Revision` from GET). The existing `/anim.json` is listed as `anim`; other files live in `/shows/`. Tree names use 1–32 ASCII letters, digits, internal spaces, `_` or `-`. Saves require free staging space and are limited to 128 KiB, independent of player limits. Only use a trusted network: like the controller, these endpoints have no per-user authentication. The older `/anim/upload` endpoint is **not** used by the library.
 
-2. **Add animation objects**:
-   - Click `+ Sphere`, `+ Plane`, `+ Cone`, or `+ Spiral`
-   - Each creates an animation object with a keyframe at t=0s
-
-3. **Position and configure**:
-   - Adjust Position X/Y/Z sliders
-   - Modify shape parameters (radius, height, etc.)
-   - Choose color mode (RGB or Channel)
-
-4. **Create keyframes**:
-   - Move timeline slider to desired time
-   - Modify object properties
-   - Click "Set Keyframe Here" or press ⌨ Add KF
-   - Objects interpolate smoothly between keyframes
-
-5. **Layer objects**:
-   - Use the Layer field to control blending
-   - Same layer = additive blend
-   - Higher layer = replaces lower layers
-
-6. **Save animation**:
-   - File → Save Animation As…
-   - Generates `.json` file with animation definition
-
-**Advanced features:**
-
-- **Plane sweep**: Use the "Plane Travel" tab to automatically create sweeping plane animations
-- **Timeline scrubbing**: Click anywhere on the timeline to preview
-- **3D view controls**: 
-  - Left-click + drag: rotate view
-  - Right-click + drag: pan
-  - Scroll wheel: zoom
-- **Playback**: ▶ Play to preview in real-time
+Rendering and editing run in the browser. No CDN or build is needed to edit offline. Test from the repository root with `node test/animator.js`; `test/library.cpp` also exercises filename and project validation against ArduinoJson.
 
 ### Step 3: Build & Upload to ESP32
+
+**Back up LittleFS before updating the web files.** Flashing a whole filesystem image (`uploadfs`) replaces stored coordinates, the old `/anim.json`, and `/shows/`. A firmware-only upload does not install updated HTML/JS/CSS. Build both images from the repository root with `pio run -e esp32dev` and `pio run -e esp32dev -t buildfs`. Neither build command flashes hardware.
 
 **Configure your setup:**
 
@@ -211,20 +180,23 @@ Expected output should show WiFi connection and web server startup.
 
 1. Open browser to `http://<ESP32_IP>:80` (or local IP like `http://192.168.4.1`)
 2. You'll see the control dashboard with:
-   - **Status**: Current effect, brightness, animation countdown
+   - **Status**: Current animation, brightness, animation countdown
    - **Power**: Toggle tree on/off
    - **Brightness**: Slider to adjust LED intensity (10-255)
-   - **Effects**: Buttons for available animation effects
-   - **Upload**: Upload LED coordinates and animation files
+   - **Animations**: Play or shuffle saved projects
+   - **Upload**: Upload LED coordinates
    - **Schedule**: Set automatic animation rotation
 
-**Uploading new animations:**
+**Controls** groups power, transport, queue, timing, brightness and speed next to the preview. When connected these operate the tree and its approximate preview together. The preview renders locally, not from a live frame stream. Open **Setup** for coordinate uploads, camera scanning and the activity log.
 
-1. Create animation in Tree Animator
-2. Save as `.json`
-3. Go to web interface → Upload section
-4. Select animation file
-5. Animation appears in effects list
+**Controls → Animations** is one library. At boot the ESP32 creates missing Spiral, Rainbow, Spectrum, Twinkle, Wave, Plane, Solid and Random Color projects in `/shows/`. It never replaces an existing file with the same name. These are ordinary editable projects: choose one in Animator, add objects over its **Background**, then **Update tree** or **Save copy**. The offline library includes the eight originals and Candy Cane Swirl. A computer file joins the tree queue only after **Import JSON → Save to tree**.
+
+Select an animation title to play it. Select the highlighted title again to restart it. **Pause** holds the current LED frame and autoplay countdown; **Resume** continues both. **Power** turns off the LEDs and preview, and starts the last selected animation from the beginning when switched back on. Previous goes back in the library. Next follows the queue. Selecting a title or skipping restarts the timer without disabling Autoplay. Power off ends Autoplay. **Refresh** picks up saves from other devices. Stop any active LED scan before playback. Upload coordinates for keyframed objects and spatial sweeps.
+
+**Autoplay** loops each animation for the selected interval (1–3600 seconds, default 30), even after the browser closes when connected to the tree. Changing the interval restarts the countdown. **Shuffle** toggles between library order and a shuffled round without interrupting playback. **Next in queue** shows the upcoming title; unplayable files are skipped. Settings reset on restart. **Playback speed** (0.25×–2×) does not change this timer. Offline, Shuffle and speed affect the local preview only. Plane uses the reported sweep position, direction and color when connected; the preview is approximate between polls.
+
+
+Playback routes: `GET /cmd?action=pause&value=1` (0 resumes), `GET /cmd?action=power` (toggle), `GET /cmd?action=shuffle&value=1`, `GET /cmd?action=autoplay&value=1` (0 disables either), `GET /cmd?action=interval&value=30`, `POST /animation/play?name=...`, `POST /animation/stop`; `GET /status` includes `powered`, `paused`, `position_seconds`, `animation` (empty when stopped), `next_animation`, `scheduler_running`, `shuffle`, `interval_seconds` and `time_remaining_ms`. The firmware supports 32 tracks and 64 keys per track, subject to available heap. Test the hardware-independent renderer against the editor with the commands in `test/playback.js`.
 
 ### IR Remote Control
 

@@ -1,10 +1,18 @@
 #pragma once
 #include "effects.h"
-#include "../config.h"
-
-void     scheduler_start();           // shuffle and begin playing
-void     scheduler_stop();            // return to manual control
-void     scheduler_tick();            // call every loop
-bool     scheduler_is_running();
-Effect   scheduler_current();
-uint32_t scheduler_time_remaining();  // ms left on current effect
+#include <vector>
+#include <ArduinoJson.h>
+std::vector<String> animation_names();
+String animation_path(const String& name);
+const char* scheduler_play(const String& name);
+bool scheduler_step(int direction);
+bool scheduler_start();
+void scheduler_stop();
+void scheduler_tick();
+bool scheduler_is_running();
+void scheduler_status(JsonDocument& doc);
+void scheduler_shuffle(bool enabled);
+void scheduler_duration(uint32_t seconds);
+void scheduler_library_changed();
+void scheduler_power();
+bool scheduler_pause(bool hold);

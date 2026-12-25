@@ -16,23 +16,20 @@ void setup() {
     leds_init();
     effects_init();
     ir_init();
-    web_init();
     scan_init();
 
-    anim_load();   // load on boot if anim.json exists
-
     coords_loaded = leds_load_coords();
+    web_init();
 }
 
 void loop() {
     ir_tick();
-    if (anim_is_playing()) {
-        anim_tick();
-    } else if (scan_is_running()) {
+    if (scan_state()!=SCAN_IDLE) {
         scan_tick();       // scan takes over LED control
     } else {
         scheduler_tick();
-        effects_run();
+        if(anim_is_playing()) anim_tick();
+        else effects_run();
     }
     delay(1000 / ANIMATION_FPS);
 }

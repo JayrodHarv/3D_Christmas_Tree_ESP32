@@ -6,48 +6,18 @@
 #include "../config.h"
 
 #define ANIM_PATH       "/anim.json"
-#define ANIM_MAX_OBJS   32
-#define ANIM_MAX_KF     64      // max keyframes per object
-
-enum AnimObjType { OBJ_SPHERE, OBJ_PLANE, OBJ_AMBIENT, OBJ_UNKNOWN };
-
-// One keyframe — stores time + full object state at that time
-struct AnimKeyframe {
-    float time;         // seconds
-
-    // Position
-    float pos_x, pos_y, pos_z;
-
-    // Color (normalized 0..1)
-    float color_r, color_g, color_b;
-
-    // Sphere params
-    float radius;
-    float sphere_falloff;
-
-    // Plane params
-    float thickness;
-    float plane_falloff;
-    float normal_x, normal_y, normal_z;
-
-    bool visible;
-};
-
-// One track (object + its keyframes)
-struct AnimObject {
-    char         name[32];
-    char         obj_id[32];
-    AnimObjType  type;
-    AnimKeyframe keyframes[ANIM_MAX_KF];
-    int          kf_count;
-};
-
+// Empty error on success. A failed switch leaves the previous movie playing.
+const char* anim_start(const String& path,const String& name);
+String anim_now_playing();
 // ── API ───────────────────────────────────────────────────────────────────────
 bool anim_load();
 void anim_unload();
 bool anim_is_loaded();
 void anim_play();
 void anim_stop();
+// A paused animation still owns the LEDs and remains the active title.
+bool anim_pause(bool hold);
+bool anim_is_paused();
 void anim_tick();
 bool anim_is_playing();
 float anim_duration();

@@ -3,92 +3,152 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🎄 Christmas Tree</title>
+  <title>Tree Studio</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-  <h1>🎄 Christmas Tree</h1>
-
-  <!-- Status -->
-  <div class="card" id="status-card">
-    <h2>Status</h2>
-    <div class="status-row"><span>Effect</span>      <span id="s-effect">—</span></div>
-    <div class="status-row"><span>Brightness</span>  <span id="s-brightness">—</span></div>
-    <div class="status-row"><span>Scheduler</span>   <span id="s-scheduler">—</span></div>
-    <div class="status-row"><span>Next effect in</span> <span id="s-countdown">—</span></div>
-    <div class="status-row"><span>Coordinates</span> <span id="s-coords">—</span></div>
-  </div>
-
-  <!-- Power -->
-  <div class="card">
-    <h2>Power</h2>
-    <div class="btn-grid one">
-      <button id="btn-power" class="danger" onclick="cmd('power')">⏻ Toggle Power</button>
+  <header><h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 5 11h4l-6 8h18l-6-8h4L12 2Zm0 17v3"/></svg>Tree Studio</h1>
+    <nav><a id="setupTab" href="#setup"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.5 2 .85 2.2-1.3 2.8 2.8-1.3 2.2.85 2L23 11v2l-2.5.6-.85 2 1.3 2.2-2.8 2.8-2.2-1.3-1.5.65L14 22h-4l-.6-2.5-2-.85-2.2 1.3-2.8-2.8 1.3-2.2-.85-2L1 13v-2l2.5-.6.85-2-1.3-2.2 2.8-2.8 2.2 1.3 1.5-.65Z"/><circle cx="12" cy="12" r="3.4"/></svg>Setup</a><a id="controlsTab" href="#controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h8m4 0h6M3 17h4m4 0h10M11 4v6h4V4zM7 14v6h4v-6z"/></svg>Controls</a><a id="animTab" href="#animator"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9 2 5l18-3 1 4zM7 4.2l3 3.6m3-4.6 3 3.6"/><polygon points="10,12 15,15 10,18" fill="currentColor" stroke-width="1"/></svg>Animator</a></nav>
+  </header>
+  <main id="studio" hidden>
+    <div class="tools shelf">
+      <label>Library <select id="library" aria-label="Open saved animation"></select></label>
+      <button id="sync" title="Refresh library">↻ Refresh</button>
+      <button id="reloadEntry" hidden title="Reopen the saved version">Revert</button>
+      <small id="connection"></small><span class="spacer"></span>
+      <button id="fresh">New</button><button id="openProject">Import JSON</button>
+      <button id="treeSave" class="primary" disabled>Save to tree</button>
+      <button id="copyProject" title="Save under another name">Save copy…</button>
     </div>
-  </div>
-
-  <!-- Brightness -->
-  <div class="card">
-    <h2>Brightness</h2>
-    <div class="slider-row">
-      <span>🌑</span>
-      <input type="range" id="brightness-slider" min="10" max="255" value="40"
-             oninput="onBrightnessSlide(this.value)"
-             onchange="onBrightnessCommit(this.value)">
-      <span>🌕</span>
+    <div id="notice" role="alert" hidden></div>
+    <div class="tools project">
+      <span id="origin"></span>
+      <input id="title" aria-label="Animation name">
+      <label>Background <select id="background"><option value="">None</option></select></label>
+      <label>Duration <input id="duration" type="number" min="0" step="0.5"> s</label>
+      <div class="group"><button id="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6"/></svg></button><button id="redo" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6m6-6H10a6 6 0 0 0-6 6"/></svg></button></div>
+      <button id="save" title="Download a JSON copy to this computer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save to computer</button>
+      <input hidden id="projectFile" type="file" accept=".json">
     </div>
-    <div class="slider-value"><span id="brightness-val">40</span> / 255</div>
-  </div>
+    <div class="workspace">
+      <section id="outliner">
+        <div class="tools"><strong>Objects</strong><small id="objectCount"></small></div>
+        <div id="objects"></div>
+      </section>
+      <section id="stage">
+        <div class="tools"><span id="selection"></span><small id="ledInfo"></small><button id="importLED">Import LEDs</button>
+          <button id="defaultLED" hidden>Use bundled LEDs</button>
+          <input hidden id="ledFile" type="file" accept=".json"></div>
+        <canvas title="Click lights to select · Drag to rotate · Shift or right-drag to pan · Scroll to zoom" id="view" aria-label="Rotatable LED tree"></canvas>
+        <div class="tools"><div class="group" aria-label="Camera views">
+            <button id="resetView" title="Reset camera" aria-pressed="true">3D</button><button id="frontView">Front</button><button id="sideView">Side</button><button id="topView">Top</button>
+          </div><span class="spacer"></span><label><input id="grid" type="checkbox" checked> Grid</label>
+          <label><input id="wire" type="checkbox" checked> Wireframe</label>
+          <button id="smaller" aria-label="Zoom out">−</button><button id="larger" aria-label="Zoom in">+</button></div>
+      </section>
+      <aside>
+        <div class="tools"><strong>Inspector</strong><span id="objectType"></span>
+          <select id="add" aria-label="Add object"><option value="">＋ Add object</option><option value="sphere">Sphere</option><option value="plane">Plane</option><option value="cone">Cone</option><option value="spiral">Spiral</option></select></div>
+        <p id="empty">Add an object to start. Move the playhead and edit a property to create another keyframe.</p>
+        <div id="props">
+          <div class="tools"><input id="objectName" aria-label="Track name"><button id="duplicate" aria-label="Duplicate track" title="Duplicate track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button><button id="remove" aria-label="Delete track" title="Delete track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></svg></button></div>
+          <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Layer <input id="layer" type="number" min="0" max="99"></label></div>
 
-  <!-- Effects -->
-  <div class="card">
-    <h2>Effects</h2>
-    <div class="btn-grid two" id="effect-buttons">
-      <!-- populated by JS -->
+          <div class="tools"><strong>Color</strong><select id="mode" aria-label="Color mode"><option value="rgb">RGB</option><option value="channel">Channel</option></select>
+            <input id="rgb" type="color" aria-label="RGB color"><select id="channel" aria-label="Channel"></select></div>
+          <strong>Position</strong><div id="position"></div>
+          <strong>Shape</strong><div id="params"></div>
+        </div>
+      </aside>
     </div>
-  </div>
-
-  <!-- Effect Navigation -->
-  <div class="card">
-    <h2>Navigate Effects</h2>
-    <div class="btn-grid two">
-      <button onclick="cmd('prev')">⬅ Previous</button>
-      <button onclick="cmd('next')">➡ Next</button>
+    <section id="timeline">
+      <div class="tools">
+        <div class="group"><button id="start" aria-label="Return to start" title="Return to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button><button id="prevKey" aria-label="Previous keyframe ([)" title="Previous keyframe ([)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M14 5l6 7-6 7-6-7z"/></svg></button><button id="play" class="primary" title="Play or pause (Space)">▶ Play</button><button id="nextKey" aria-label="Next keyframe (])" title="Next keyframe (])"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v14M10 5l6 7-6 7-6-7z"/></svg></button></div>
+        <select id="speed" aria-label="Playback speed" title="Preview speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+        <label><input type="number" step="0.01" min="0" id="time" aria-label="Time in seconds"> s</label>
+        <button id="key">◆ Add key</button><button id="delKey">Delete key</button>
+        <small id="auto" class="spacer"></small><div class="group">
+        <button id="out" aria-label="Zoom timeline out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom timeline in">+</button></div>
+      </div>
+      <div id="scroll"><div id="lanes"></div></div>
+    </section>
+    <div class="tools"><small id="status" role="status"></small><small>Space: play · [ ]: jump keys · Shift + scroll: zoom · Drop JSON to open</small></div>
+    <dialog id="copyDialog">
+      <form method="dialog">
+        <h3>Save a new copy</h3>
+        <label>Name <input id="copyName" maxlength="32" required></label>
+        <label>Where <select id="destination"><option value="computer">Computer · JSON file</option><option value="tree">Tree</option></select></label>
+        <small>Use letters, numbers, spaces, _ or - for tree names. The original won’t change.</small>
+        <div class="tools"><button type="button" id="cancelCopy">Cancel</button><button class="primary">Save copy</button></div>
+      </form>
+    </dialog>
+    <div id="menu" hidden></div>
+  </main>
+  <main id="controls" hidden>
+    <div class="deck">
+      <section class="monitor" aria-label="Tree preview">
+        <div class="line">
+          <h2>Preview</h2>
+          <span id="deviceState" role="status">Connecting…</span>
+        </div>
+        <div class="screen">
+          <canvas width="560" height="520" id="miniTree" aria-label="Illustrative LED preview"></canvas>
+          <button hidden id="freeze" aria-label="Enable motion in preview" title="Enable motion in preview">Enable motion</button>
+          <small id="screenLabel">Animation preview</small>
+        </div>
+      </section>
+      <section id="playback" aria-label="Playback controls">
+        <div class="line nowPlaying">
+          <div><small id="playSource">Animation</small><h2 id="s-effect">—</h2></div>
+          <button id="btn-power" title="Toggle power" aria-label="Power" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M7 5a9 9 0 1 0 10 0"/></svg></button>
+        </div>
+        <div class="line transport">
+          <button id="prevFx" aria-label="Previous animation">Previous</button>
+          <div id="playingBar"><button id="pauseMovie" disabled>Pause</button></div>
+          <button id="nextFx" aria-label="Next animation">Next</button>
+        </div>
+        <div class="schedule">
+          <div class="queueOptions">
+            <button id="btn-scheduler" aria-pressed="false" disabled>Autoplay</button>
+            <button id="shuffleSaved" aria-pressed="false" disabled>Shuffle</button>
+            <label>Duration <input id="intervalSeconds" type="number" inputmode="numeric" min="1" max="3600" step="1" value="30" aria-label="Seconds per animation" disabled> sec</label>
+          </div>
+          <div class="queueNext"><span>Next in queue</span><strong id="nextName">—</strong><span id="s-countdown" hidden></span></div>
+        </div>
+        <div class="dimmer">
+          <label for="brightness-slider" class="line">Brightness <output id="brightness-val">—</output></label>
+          <input type="range" id="brightness-slider" min="10" max="255" value="40" disabled>
+          <label for="playbackRate" class="line">Playback speed <output id="rateLabel">1×</output></label>
+          <input type="range" id="playbackRate" min="0.25" max="2" step="0.05" value="1" disabled>
+        </div>
+      </section>
+      <section id="savedMovies">
+        <div class="line"><h2>Animations</h2><button id="refreshMovies" title="Refresh library" aria-label="Refresh library">Refresh</button></div>
+        <p id="movieMessage" role="status"></p>
+        <div id="savedList"></div>
+        <div id="emptyLibrary" hidden>
+          <p>Save your own animations in <a href="#animator">Animator →</a></p>
+        </div>
+      </section>
     </div>
-  </div>
-
-  <!-- Scheduler -->
-  <div class="card">
-    <h2>Scheduler</h2>
-    <div class="btn-grid one">
-      <button id="btn-scheduler" onclick="cmd('scheduler')">▶ Start Scheduler</button>
-    </div>
-  </div>
-
-  <!-- Solid Color -->
-  <div class="card">
-    <h2>Solid Color</h2>
-    <div class="btn-grid one">
-      <button onclick="cmd('solid')">🎲 Random Color</button>
-    </div>
-  </div>
-
-  <!-- Coordinate Upload -->
-  <div class="card">
-    <h2>Upload Coordinates</h2>
-    <input type="file" id="fileInput" accept=".json">
-    <button class="upload-btn" onclick="uploadCoords()">⬆ Upload coords.json</button>
-    <div id="upload-status"></div>
-  </div>
-
-  <!-- Scan Mode -->
-  <div class="card full-width" id="scan-card">
-    <h2>Scan Mode</h2>
+    <p id="offlineHint" hidden>Preview only. Open the tree’s web address to control the lights.</p>
+  </main>
+  <main id="setup" hidden>
+    <section id="deviceTools">
+      <div class="line"><h2>Tree setup &amp; diagnostics</h2><small id="s-coords"></small></div>
+      <p id="setupHint" hidden>Open the tree’s web address to upload coordinates or run a camera scan.</p>
+      <div class="setupGrid">
+        <fieldset id="uploadBox"><legend>LED coordinates</legend>
+          <input type="file" id="fileInput" accept=".json" aria-label="Coordinate file">
+          <button class="upload-btn" onclick="uploadCoords()">Upload coordinates</button>
+          <div id="upload-status" role="status"></div>
+        </fieldset>
+        <fieldset id="scan-card"><legend>Camera scan</legend>
     <div id="scan-idle">
       <p class="scan-hint">Lights each LED individually for camera scanning.<br>
       Set SCAN_AUTO_MS=0 in config for manual stepping, or leave it for timed auto-advance.</p>
-      <button onclick="scanCmd('start')">📷 Start Scan</button>
+      <button onclick="scanCmd('start')">Start Scan</button>
     </div>
     <div id="scan-active" style="display:none">
       <div class="scan-progress">
@@ -96,23 +156,21 @@
         <div class="progress-bar"><div id="progress-fill"></div></div>
       </div>
       <div class="btn-grid three" style="margin-top:10px">
-        <button onclick="scanCmd('prev')">⬅ Prev</button>
-        <button onclick="scanCmd('next')">Next ➡</button>
+        <button onclick="scanCmd('prev')">← Prev</button>
+        <button onclick="scanCmd('next')">Next →</button>
         <button class="danger" onclick="scanCmd('stop')">⏹ Stop</button>
       </div>
       <div class="btn-grid two" style="margin-top:8px">
-        <button id="btn-pause" onclick="togglePause()">⏸ Pause</button>
+        <button id="btn-pause" onclick="togglePause()">Ⅱ Pause</button>
         <button onclick="scanGoto()">↗ Go to LED #</button>
       </div>
     </div>
-  </div>
-
-  <!-- Log -->
-  <div class="card full-width">
-    <h2>Log <button class="clear-btn" onclick="clearLog()">Clear</button></h2>
-    <div id="log"></div>
-  </div>
-
+      </fieldset>
+      </div>
+      <div class="line"><h2>Activity log</h2><button onclick="clearLog()">Clear</button></div>
+      <div id="log"></div>
+    </section>
+  </main>
   <script src="app.js"></script>
 </body>
 </html>

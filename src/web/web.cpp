@@ -1,6 +1,8 @@
 #include "web.h"
+#include "library.h"
 #include "../leds/leds.h"
 #include "../effects/effects.h"
+#include "../effects/fx_plane.h"
 #include "../effects/fx_scheduler.h"
 #include "../scan/scan.h"
 #include "../anim/anim_player.h"
@@ -21,13 +23,22 @@ static void setup_routes() {
     });
 
     // ── Status ────────────────────────────────────────────────────────────────
+    server.on("/animation/coordinates", HTTP_GET, [](AsyncWebServerRequest *req) {
+        if(!coords_loaded) return req->send(404);
+        req->send(LittleFS, COORDS_PATH, "application/json");
+    });
     server.on("/status", HTTP_GET, [](AsyncWebServerRequest *req) {
         JsonDocument doc;
         doc["num_leds"]           = NUM_LEDS;
         doc["current_effect"]     = (int)current_effect;
+        if(current_effect==FX_SOLID) {
+            auto color=doc["solid"].to<JsonArray>();
+            color.add(solid_color.r);color.add(solid_color.g);color.add(solid_color.b);
+        }
+        scheduler_status(doc);
         doc["brightness"]         = brightness;
-        doc["scheduler_running"]  = scheduler_is_running();
-        doc["time_remaining_ms"]  = scheduler_time_remaining();
+        doc["speed"]              = playback_speed();
+        if(current_effect==FX_PLANE) fx_plane_status(doc);
         doc["coords_loaded"]      = coords_loaded;
         doc["coord_count"]        = coord_count;
         String out;
@@ -45,32 +56,43 @@ static void setup_routes() {
         String action = req->getParam("action")->value();
 
         if (action == "power") {
-            effects_set(current_effect == FX_OFF ? FX_SPIRAL : FX_OFF);
-
-        } else if (action == "next") {
-            scheduler_stop();
-            effects_next();
-
-        } else if (action == "prev") {
-            scheduler_stop();
-            effects_prev();
-
-        } else if (action == "scheduler") {
-            if (scheduler_is_running()) scheduler_stop();
-            else                        scheduler_start();
-
-        } else if (action == "solid") {
-            scheduler_stop();
-            solid_color = CHSV(random8(), 255, 255);
-            effects_set(FX_SOLID);
-
-        } else if (action == "effect" && req->hasParam("id")) {
-            int id = req->getParam("id")->value().toInt();
-            if (id >= 0 && id < (int)FX_OFF) {
-                scheduler_stop();
-                effects_set((Effect)id);
+            scheduler_power();
+        } else if(action=="pause") {
+            if(!req->hasParam("value")) return req->send(400,"text/plain","Missing pause value");
+            String value=req->getParam("value")->value();
+            if(value!="0" && value!="1") return req->send(400,"text/plain","Use 0 or 1");
+            if(!scheduler_pause(value=="1")) return req->send(409,"text/plain","No active animation");
+        } else if(action=="next" || action=="prev") {
+            if(!scheduler_step(action=="next"?1:-1))
+                return req->send(422,"text/plain","No playable animation. Check scan and LED map.");
+        } else if(action=="interval" || action=="shuffle" || action=="autoplay") {
+            if(!req->hasParam("value")) return req->send(400,"text/plain","Missing value");
+            String value=req->getParam("value")->value();
+            if(action=="interval") {
+                char* end=nullptr;
+                long seconds=strtol(value.c_str(),&end,10);
+                if(*end || seconds<1 || seconds>3600) return req->send(400,"text/plain","Use 1–3600 seconds");
+                scheduler_duration(seconds);
+            } else {
+                if(value!="0" && value!="1") return req->send(400,"text/plain","Use 0 or 1");
+                if(action=="shuffle") scheduler_shuffle(value=="1");
+                else if(value=="0") scheduler_stop();
+                else if(!scheduler_start()) return req->send(422,"text/plain","No playable animation");
             }
-
+        } else if(action=="scheduler") {
+            if(scheduler_is_running()) scheduler_stop();
+            else if(!scheduler_start()) return req->send(422,"text/plain","No playable animation");
+        } else if(action=="solid" || (action=="effect" && req->hasParam("id"))) {
+            int id=action=="solid"?0:req->getParam("id")->value().toInt();
+            if(id<0 || id>=FX_OFF) return req->send(400);
+            if(auto error=scheduler_play(action=="solid"?"Random Color":effects_name(Effect(id))))
+                return req->send(422,"text/plain",error);
+        } else if (action == "speed" && req->hasParam("value")) {
+            String text=req->getParam("value")->value();
+            char* end=nullptr;
+            float speed=strtof(text.c_str(),&end);
+            if(*end || !(speed>=.25f && speed<=2.f)) return req->send(400,"text/plain","Expected 0.25 to 2");
+            set_playback_speed(speed);
         } else if (action == "brightness" && req->hasParam("value")) {
             int val = req->getParam("value")->value().toInt();
             val = max(10, min(255, val));
@@ -101,7 +123,7 @@ static void setup_routes() {
         if (!req->hasParam("action")) { req->send(400); return; }
         String action = req->getParam("action")->value();
 
-        if      (action == "start")  scan_start();
+        if      (action == "start")  { scheduler_stop(); effects_set(FX_OFF); scan_start(); }
         else if (action == "stop")   scan_stop();
         else if (action == "pause")  scan_pause();
         else if (action == "resume") scan_resume();
@@ -126,7 +148,10 @@ static void setup_routes() {
             if (upload_file) upload_file.write(data, len);
             if (final) {
                 upload_file.close();
+                String previous=anim_now_playing();
+                scheduler_stop();effects_set(FX_OFF);
                 coords_loaded = leds_load_coords();
+                if(previous.length()) scheduler_play(previous);
             }
         }
     );
@@ -142,12 +167,13 @@ static void setup_routes() {
             if (upload_file) upload_file.write(data, len);
             if (final) {
                 upload_file.close();
-                anim_load();
-                anim_play();
+                scheduler_library_changed();
+                scheduler_play("anim");
             }
         }
     );
 
+    register_library(server);
     server.begin();
 }
 

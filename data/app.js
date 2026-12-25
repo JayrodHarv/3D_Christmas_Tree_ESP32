@@ -1,13 +1,9 @@
-// ── Effect list — keep in sync with Effect enum in effects.h ──────────────────
-const EFFECTS = [
-  { id: 0, name: 'Spiral'   },
-  { id: 1, name: 'Rainbow'  },
-  { id: 2, name: 'Spectrum' },
-  { id: 3, name: 'Twinkle'  },
-  { id: 4, name: 'Wave'     },
-  { id: 5, name: 'Plane'    },
-  { id: 6, name: 'Solid'    }
-];
+// Offline examples mirror the regular JSON files installed by the tree on boot.
+const backgrounds=['Spiral','Rainbow','Spectrum','Twinkle','Wave','Plane','Solid','Random Color'];
+const examples=[...backgrounds,'Candy Cane Swirl'].sort();
+function example(name) {
+  return name==='Candy Cane Swirl'?bundledExample():{name,duration:5,background:name,tracks:[]};
+}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let NUM_LEDS = 0;
@@ -18,30 +14,250 @@ let schedulerEndTime = null;
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
-  buildEffectButtons();
-  wrapCardsInLayout();
-  startPolling();
+  consoleView=createConsole();
+  let editor;
+  const movies=createPlaybackList();
+  function navigate() {
+    const page=location.hash==='#setup'?'setup':
+      location.hash==='#animator' || (!location.hash && offline)?'studio':'controls';
+    for(const [id,tab] of [['studio','animTab'],['controls','controlsTab'],['setup','setupTab']]) {
+      document.getElementById(id).hidden=id!==page;
+      const link=document.getElementById(tab);
+      if(id===page) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    clearInterval(pollInterval);
+    stopScanPolling();
+    consoleView.show(page==='controls');
+    if(page==='studio') {
+      editor ??= createEditor();
+      editor.refresh();
+    } else {
+      editor?.pause();
+      if(page==='controls') movies.refresh();
+      if(!offline) {
+        startPolling();
+        if(page==='setup') fetchScanStatus();
+      }
+    }
+    window.scrollTo(0,0);
+  }
+  window.addEventListener('hashchange',navigate);
+  navigate();
 });
 
-// ── Wrap cards in layout div for CSS grid ─────────────────────────────────────
-function wrapCardsInLayout() {
-  const cards = [...document.querySelectorAll('.card')];
-  const layout = document.createElement('div');
-  layout.className = 'layout';
-  cards[0].parentNode.insertBefore(layout, cards[0]);
-  cards.forEach(c => layout.appendChild(c));
+// Device commands only run on a hosted page. File mode renders a local preview.
+const offline=window.location?.protocol==='file:';
+let consoleView;
+// Fisher-Yates bag: visit every entry before repeating and avoid a repeat at refill.
+function shuffleBag() {
+  let bag=[],key='';
+  return (entries,current,peek=false)=>{
+    const list=JSON.stringify(entries);
+    if(!bag.length || key!==list || (bag.length===1 && bag[0]===current && entries.length>1)) {
+      key=list;bag=entries.slice();
+      for(let i=bag.length-1;i>0;i--) {
+        const n=Math.floor(Math.random()*(i+1));
+        [bag[i],bag[n]]=[bag[n],bag[i]];
+      }
+    }
+    if(bag.length>1 && bag[bag.length-1]===current) bag.unshift(bag.pop());
+    return peek?bag[bag.length-1]:bag.pop();
+  };
 }
+function createConsole() {
+  const $=id=>document.getElementById(id);
+  const canvas=$('miniTree'),ctx=canvas.getContext('2d');
+  let points=bundledPoints(),renderer=Animator.preview(points),mapRequested=false;
+  let rate=1,deviceRate=1,posting=false,pendingRate=null;
+  const speed=$('playbackRate'),pickMovie=shuffleBag();
+  function displayRate(value) {
+    rate=Number(Number(value).toFixed(2));speed.value=rate;
+    speed.style.setProperty('--fill',(rate-.25)/1.75*100+'%');
+    $('rateLabel').textContent=rate+'×';speed.setAttribute('aria-valuetext',rate+' times normal');
+  }
+  displayRate(1);
+  speed.oninput=()=>displayRate(speed.value);
+  speed.onchange=async()=>{
+    displayRate(speed.value);
+    if(offline) return;
+    pendingRate=rate;
+    if(posting) return;
+    posting=true;
+    try {
+      while(pendingRate!==null) {
+        const value=pendingRate;pendingRate=null;
+        const res=await fetch('/cmd?action=speed&value='+value,{cache:'no-store'});
+        if(!res.ok) throw Error('Speed not applied');
+      }
+    } catch(err) {log(err.message,'err');}
+    finally {posting=false;fetchStatus();}
+  };
+  let paused=false,heldMs=0,powered=true,level=175,solid,animation='',project=null,lastName='Spiral';
+  let raf,previous=0,time=0,visible=false,revision=0;
+  let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('freeze').hidden=!frozen;
+  function connection(ready) {
+    $('deviceState').textContent=offline?'Offline preview':ready?'Connected':'Disconnected';
+    $('deviceState').classList.toggle('live',ready&&!offline);
+    $('offlineHint').hidden=!offline;
+    $('setupHint').hidden=!offline;
+    if(offline || !ready) setText('s-coords',offline?'Offline':'Disconnected');
+    if(!ready) $('pauseMovie').disabled=true;
 
-// ── Build effect buttons dynamically from EFFECTS list ────────────────────────
-function buildEffectButtons() {
-  const grid = document.getElementById('effect-buttons');
-  EFFECTS.forEach(fx => {
-    const btn = document.createElement('button');
-    btn.id        = `fx-btn-${fx.id}`;
-    btn.textContent = fx.name;
-    btn.onclick   = () => setEffect(fx.id);
-    grid.appendChild(btn);
-  });
+    for(const id of ['btn-power','brightness-slider','prevFx','nextFx','playbackRate','btn-scheduler','shuffleSaved','intervalSeconds']) $(id).disabled=!ready;
+
+    for(const id of ['uploadBox','scan-card']) $(id).disabled=!ready||offline;
+    if(!ready) {stopCountdown();$('s-countdown').hidden=true;setText('nextName','—');setText('s-effect','Not connected');}
+  }
+  function brightness(value) {
+    level=Number(value);const slider=$('brightness-slider');slider.value=value;
+    slider.style.setProperty('--fill',(level-10)/245*100+'%');
+    $('brightness-val').textContent=Math.round(level/255*100)+'%';
+    slider.setAttribute('aria-valuetext',$('brightness-val').textContent);
+    draw();
+  }
+  function paint() {
+    $('btn-power').setAttribute('aria-pressed',powered);
+    $('btn-power').title=powered?'Turn off':'Turn on';
+    $('pauseMovie').textContent=paused?'Resume':'Pause';
+    $('pauseMovie').classList.toggle('resume',paused);
+    $('playSource').textContent=paused?'Paused':offline?'Offline preview':powered?'Playing on tree':'Power';
+    $('s-effect').textContent=animation || (powered?'Manual color':'Off');
+    paintPlaying(animation);
+    draw();
+  }
+  function update(data) {
+    connection(true);
+    const name=data.animation||'';
+    if(Number.isFinite(data.speed)) deviceRate=data.speed;
+    if(!posting && !speed.matches(':active')) displayRate(deviceRate);
+    if(data.coords_loaded && !mapRequested) {
+      mapRequested=true;
+      fetch('/animation/coordinates',{cache:'no-store'}).then(res=>res.json()).then(map=>{
+        points=Animator.normalize((map.leds??map).slice(0,data.coord_count));
+        renderer=Animator.preview(points);renderer.sync(data.plane);
+      }).catch(()=>{mapRequested=false;});
+    }
+    solid=data.solid;
+    const wasPaused=paused,wasPowered=powered;
+    powered=data.powered??(!!name || !!solid);
+    paused=!!data.paused && !!name;
+    if(wasPaused!==paused || wasPowered!==powered) schedule();
+    if(name!==animation) {renderer=Animator.preview(points);time=0;}
+    if(Number.isFinite(data.position_seconds) && (!wasPaused || !paused || name!==animation)) time=data.position_seconds;
+    if(data.plane && !frozen && (!wasPaused || !paused || name!==animation)) renderer.sync(data.plane);
+    if(!$('brightness-slider').matches(':active') && Number.isFinite(data.brightness)) brightness(data.brightness);
+    if(name!==animation) {
+      animation=name;project=null;const token=++revision;
+      if(name) fetch('/animation?name='+encodeURIComponent(name),{cache:'no-store'})
+        .then(response=>response.json()).then(data=>{
+          if(token===revision) {project=Animator.load(data);draw();}
+        }).catch(()=>{}); // Status remains authoritative when a preview isn't available.
+    }
+    paint();
+  }
+  // Only file mode owns a local timer. Hosted pages follow the ESP32 queue.
+  let autoplay=false,shuffled=false,seconds=30,advanceTimer;
+  const interval=$('intervalSeconds');
+  function nextTitle(peek=true) {
+    return shuffled?pickMovie(examples,animation,peek):examples[(examples.indexOf(animation)+1)%examples.length];
+  }
+  function localQueue(reset) {
+    clearTimeout(advanceTimer);
+    if(reset) heldMs=seconds*1000;
+    else if(!paused) heldMs=Math.max(0,schedulerEndTime-Date.now());
+    if(autoplay && !paused) advanceTimer=setTimeout(()=>choose(nextTitle(false)),heldMs);
+    showQueue(autoplay,shuffled,seconds,nextTitle(),heldMs,paused);
+  }
+  $('pauseMovie').onclick=async()=>{
+    if(!animation) return;
+    if(!offline) {
+      $('pauseMovie').disabled=true;
+      await cmd('pause&value='+Number(!paused));
+      $('pauseMovie').disabled=!animation || !$('deviceState').classList.contains('live');
+      return;
+    }
+    if(!paused) heldMs=Math.max(0,schedulerEndTime-Date.now());
+    else schedulerEndTime=Date.now()+heldMs;
+    paused=!paused;
+    localQueue(false);schedule();paint();
+  };
+  function choose(name) {
+    animation=name;powered=!!name;paused=false;time=0;schedule();
+    if(name) lastName=name;
+    else autoplay=false;
+    project=name?example(name):null;
+    renderer=Animator.preview(points);paint();localQueue(true);
+  }
+  function action(command) {
+    if(!offline) return cmd(command);
+    if(command==='power') return choose(powered?'':lastName);
+    if(command==='next') return choose(nextTitle(false));
+    const i=examples.indexOf(lastName),n=examples.length;
+    choose(examples[(i+n-1)%n]);
+  }
+  function toggle(button,mode) {
+    const enabled=button.getAttribute('aria-pressed')!=='true';
+    if(!offline) return cmd(mode+'&value='+Number(enabled));
+    if(mode==='shuffle') {shuffled=enabled;localQueue(false);}
+    else {
+      autoplay=enabled;
+      if(enabled && !animation) choose(nextTitle(false));
+      else localQueue(true);
+    }
+  }
+  $('shuffleSaved').onclick=e=>toggle(e.currentTarget,'shuffle');
+  $('btn-scheduler').onclick=e=>toggle(e.currentTarget,'autoplay');
+  interval.onkeydown=e=>{if(e.key==='Enter') interval.blur();};
+  interval.onchange=()=>{
+    const value=Math.max(1,Math.min(3600,Math.round(interval.valueAsNumber)||30));
+    interval.value=value;
+    if(!offline) return cmd('interval&value='+value);
+    seconds=value;localQueue(true);
+  };
+  $('prevFx').onclick=()=>action('prev');$('nextFx').onclick=()=>action('next');
+  $('btn-power').onclick=()=>action('power');
+  $('brightness-slider').oninput=e=>{brightness(e.target.value);if(!offline) onBrightnessSlide(e.target.value);};
+  $('brightness-slider').onchange=e=>{if(!offline) onBrightnessCommit(e.target.value);};
+
+  function draw(delta=0) {
+    if(!visible) return;
+    const movie=powered?project:null,coords=points;
+    const colors=movie?renderer.render(movie,time%movie.duration,delta,solid):null;
+    const label=!powered?'Off':paused?'Paused':animation&&!project?'Loading preview…':offline?'Offline preview':'Approximate preview';
+    if($('screenLabel').textContent!==label) $('screenLabel').textContent=label;
+    ctx.clearRect(0,0,560,520);
+    for(let i=0;i<coords.length;i++) {
+      const [x,y,z]=coords[i],px=280+212*(.9*x-.435*y),py=475-214*(z+.14*y);
+      const rgb=colors?.[i]||(!animation && powered?solid:null);
+      const tint=rgb?(Math.max(...rgb)>5?`rgb(${rgb.map(Math.round).join(',')})`:null):null;
+      ctx.fillStyle=tint||'#384054';
+      if(tint) {
+        ctx.globalAlpha=.09;ctx.beginPath();ctx.arc(px,py,13,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=.22;ctx.beginPath();ctx.arc(px,py,7,0,Math.PI*2);ctx.fill();
+      }
+      ctx.globalAlpha=1;ctx.beginPath();ctx.arc(px,py,tint?4:2,0,Math.PI*2);ctx.fill();
+    }
+    canvas.style.opacity=powered?.38+.62*level/255:1;
+  }
+  function frame(now) {
+    if(!visible||frozen||paused||!powered) return;
+    if(now-previous>=33) {
+      const delta=Math.min(.1,(now-previous)/1000)*rate;
+      time+=delta;previous=now;draw(delta);
+    }
+    raf=requestAnimationFrame(frame);
+  }
+  function schedule() {
+    cancelAnimationFrame(raf);previous=performance.now();
+    if(visible&&!frozen&&!paused&&powered) raf=requestAnimationFrame(frame);
+  }
+  $('freeze').onclick=()=>{frozen=false;$('freeze').hidden=true;schedule();};
+  connection(offline);if(offline) {brightness(level);choose(lastName);}
+  return {choose,update,connection,show(on){visible=on;schedule();draw();},
+    mapChanged(){mapRequested=false;},
+    invalidate(){revision++;animation='';project=null;}};
 }
 
 // ── Polling — fetch status every 2 seconds ────────────────────────────────────
@@ -52,11 +268,13 @@ function startPolling() {
 
 async function fetchStatus() {
   try {
-    const res  = await fetch('/status');
+    const res  = await fetch('/status',{cache:'no-store'});
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     updateUI(data);
+    return data;
   } catch (e) {
+    consoleView.connection(false);
     log('Status fetch failed: ' + e.message, 'err');
   }
 }
@@ -64,58 +282,36 @@ async function fetchStatus() {
 function updateUI(data) {
   NUM_LEDS = data.num_leds;
 
-  // Status card
-  const effectName = EFFECTS[data.current_effect]?.name ?? '—';
-  setText('s-effect',     effectName);
-  setText('s-brightness', data.brightness);
-  setText('s-scheduler',  data.scheduler_running ? '▶ Running' : '⏹ Off');
-  setText('s-coords',     data.coords_loaded
-                            ? `${data.coord_count} LEDs loaded`
-                            : 'Not loaded');
-
-  // Brightness slider (don't update while user is dragging)
-  const slider = document.getElementById('brightness-slider');
-  if (!slider.matches(':active')) {
-    slider.value = data.brightness;
-    setText('brightness-val', data.brightness);
-  }
-
-  // Effect buttons — highlight active
-  EFFECTS.forEach(fx => {
-    const btn = document.getElementById(`fx-btn-${fx.id}`);
-    if (btn) btn.classList.toggle('active', fx.id === data.current_effect);
-  });
-
-  // Scheduler button label
-  const schedBtn = document.getElementById('btn-scheduler');
-  if (data.scheduler_running) {
-    schedBtn.textContent = '⏹ Stop Scheduler';
-    schedBtn.classList.add('active');
-    // Start local countdown from remaining ms
-    if (data.time_remaining_ms !== undefined) {
-      schedulerEndTime = Date.now() + data.time_remaining_ms;
-      startCountdown();
-    }
-  } else {
-    schedBtn.textContent = '▶ Start Scheduler';
-    schedBtn.classList.remove('active');
-    stopCountdown();
-    setText('s-countdown', '—');
-  }
+  paintPlaying(data.animation || '');
+  consoleView.update(data);
+  setText('s-coords',data.coords_loaded?`${data.coord_count} LEDs`:'No coordinates');
+  showQueue(data.scheduler_running,data.shuffle,data.interval_seconds,data.next_animation,data.time_remaining_ms,data.paused);
 }
 
-// ── Countdown timer (runs locally between polls) ──────────────────────────────
-function startCountdown() {
+function showQueue(running,shuffled,seconds,next,remaining,paused=false) {
+  const interval=document.getElementById('intervalSeconds');
+  if(interval!==document.activeElement) interval.value=seconds??30;
+  document.getElementById('btn-scheduler').setAttribute('aria-pressed',String(!!running));
+  document.getElementById('shuffleSaved').setAttribute('aria-pressed',String(!!shuffled));
+  setText('nextName',next||'—');
+  document.getElementById('s-countdown').hidden=!running;
   stopCountdown();
-  countdownInterval = setInterval(() => {
-    const remaining = schedulerEndTime - Date.now();
-    if (remaining <= 0) {
-      setText('s-countdown', '—');
+  if(!running) return;
+  if(paused) {
+    setText('s-countdown',`${Math.ceil(remaining/1000)}s left`);
+    return;
+  }
+  schedulerEndTime=Date.now()+remaining;
+  function tick() {
+    const left=Math.ceil((schedulerEndTime-Date.now())/1000);
+    setText('s-countdown',left>0?`in ${left}s`:'Starting…');
+    if(left<=0) {
       stopCountdown();
-    } else {
-      setText('s-countdown', `${Math.ceil(remaining / 1000)}s`);
+      if(!offline && !document.getElementById('controls').hidden) setTimeout(fetchStatus,120);
     }
-  }, 500);
+  }
+  countdownInterval=setInterval(tick,200);
+  tick();
 }
 
 function stopCountdown() {
@@ -124,31 +320,21 @@ function stopCountdown() {
 
 // ── Commands ──────────────────────────────────────────────────────────────────
 async function cmd(action) {
+  const message=document.getElementById('movieMessage');
   try {
-    const res = await fetch(`/cmd?action=${action}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    log(`→ ${action}`, 'ok');
-    fetchStatus();
-  } catch (e) {
+    const res=await fetch(`/cmd?action=${action}`,{cache:'no-store'});
+    if(!res.ok) throw Error(await res.text()||`HTTP ${res.status}`);
+    message.textContent='';
+    await fetchStatus();
+  } catch(e) {
+    message.textContent=e.message;message.classList.add('error');
     log(`cmd '${action}' failed: ${e.message}`, 'err');
-  }
-}
-
-async function setEffect(id) {
-  try {
-    const res = await fetch(`/cmd?action=effect&id=${id}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    log(`→ effect ${EFFECTS[id]?.name}`, 'ok');
-    fetchStatus();
-  } catch (e) {
-    log(`setEffect failed: ${e.message}`, 'err');
   }
 }
 
 // ── Brightness slider ─────────────────────────────────────────────────────────
 function onBrightnessSlide(val) {
-  // Update label instantly while dragging
-  setText('brightness-val', val);
+
   // Debounce the actual HTTP request
   clearTimeout(brightnessTimer);
   brightnessTimer = setTimeout(() => sendBrightness(val), 80);
@@ -188,7 +374,7 @@ async function uploadCoords() {
     const msg = await res.text();
     setUploadStatus(res.ok ? '✓ ' + msg : '✗ ' + msg, res.ok);
     log('Coords uploaded', res.ok ? 'ok' : 'err');
-    if (res.ok) fetchStatus();
+    if (res.ok) {consoleView.mapChanged();fetchStatus();}
   } catch (e) {
     setUploadStatus('Upload failed: ' + e.message, false);
   }
@@ -209,7 +395,6 @@ async function scanCmd(action) {
     await fetch(`/scan/cmd?action=${action}`);
     fetchScanStatus();
     if (action === 'stop') stopScanPolling();
-    if (action === 'start') startScanPolling();
   } catch(e) {
     log('Scan cmd failed: ' + e, 'err');
   }
@@ -230,7 +415,6 @@ async function togglePause() {
 
 function startScanPolling() {
   stopScanPolling();
-  fetchScanStatus();
   scanInterval = setInterval(fetchScanStatus, 500);
 }
 
@@ -254,7 +438,11 @@ function updateScanUI(data) {
   idle.style.display   = running ? 'none'  : 'block';
   active.style.display = running ? 'block' : 'none';
 
+  if(!running || document.getElementById('setup').hidden) stopScanPolling();
+  else if(!scanInterval) startScanPolling();
   if (running) {
+    scanPaused=data.state===2;
+    setText('btn-pause',scanPaused?'▶ Resume':'Ⅱ Pause');
     setText('scan-current', data.current);
     setText('scan-total',   data.total);
     const pct = ((data.current + 1) / data.total * 100).toFixed(1);
@@ -284,4 +472,912 @@ function clearLog() {
 function setText(id, val) {
   const el = document.getElementById(id);
   if (el) el.textContent = val;
+}
+// Animation model. Ranges: [default, min, max, label] from tree_animator.py.
+const Animator = (() => {
+  const {sin,cos,PI,hypot,min,max,sqrt} = Math;
+  const clamp = (n,lo=0,hi=1) => min(hi,max(lo,n));
+  const ranges = {
+    sphere: {"radius": [0.2, 0.01, 1.5, "Radius"], "falloff": [0.05, 0.001, 0.5, "Falloff"]},
+    plane: {"thickness": [0.05, 0.001, 1.5, "Thickness"], "yaw_deg": [0.0, -360, 360, "Yaw (°)"], "pitch_deg": [0.0, -360, 360, "Pitch (°)"]},
+    cone: {"base_radius": [0.3, 0.01, 1.5, "Base Radius"], "height": [0.6, 0.01, 2.0, "Height"], "falloff": [0.04, 0.001, 0.3, "Falloff"], "dir_x": [0.0, -1, 1, "Dir X"], "dir_y": [0.0, -1, 1, "Dir Y"], "dir_z": [-1.0, -1, 1, "Dir Z"]},
+    spiral: {"radius": [0.3, 0.01, 1.5, "Radius"], "height": [0.8, 0.01, 3.0, "Height"], "turns": [3.0, 0.5, 20.0, "Turns"], "tube_radius": [0.05, 0.001, 0.3, "Tube Radius"], "falloff": [0.03, 0.001, 0.3, "Falloff"], "phase": [0.0, -360, 360, "Phase (°)"]}
+  };
+  function check(ok,msg='Invalid animation JSON') { if(!ok) throw Error(msg); }
+  const vector = a => Array.isArray(a) && a.length===3 && a.every(Number.isFinite);
+  function normalize(data) {
+    const rows = data?.leds ?? data;
+    check(Array.isArray(rows) && rows.length && rows.length<=50000,'Expected an array of 1–50,000 LEDs');
+    const points = rows.map(l=>[l.x,l.y,l.z]);
+    check(points.every(vector),'Each LED needs numeric x, y and z');
+    const axes = [0,1,2].map(i=>points.map(p=>p[i]));
+    const lows = axes.map(a=>min(...a)), highs = axes.map(a=>max(...a));
+    const span = max(...highs.map((v,i)=>v-lows[i]))/2 || 1;
+    const origin = lows.map((v,i)=>i===2?v:(v+highs[i])/2);
+    const result = points.map(p=>p.map((v,i)=>(v-origin[i])/span));
+    check(result.every(vector),'Coordinate range is too large');
+    return result;
+  }
+  function state(shape,s={}) {
+    const defaults = Object.fromEntries(Object.entries(ranges[shape]).map(([k,[v]])=>[k,v]));
+    const out = {pos:s.pos??[0,0,.5],visible:s.visible??true,layer:s.layer??0,
+      color:{mode:'rgb',rgb:[255,0,0],channel:'channel1',...s.color},params:{...defaults,...s.params}};
+    const {color,params,pos,layer,visible} = out;
+    check(vector(pos) && Number.isInteger(layer) && typeof visible==='boolean' && Object.values(params).every(Number.isFinite));
+    check(['rgb','channel'].includes(color.mode) && vector(color.rgb) && color.rgb.every(x=>x>=0 && x<=255) && typeof color.channel==='string');
+    return out;
+  }
+  function load(a) {
+    check(Array.isArray(a?.tracks) && Number.isFinite(a.duration) && a.duration>0);
+    check(typeof (a.name??'Animation')==='string');
+    check(a.background===undefined || backgrounds.includes(a.background),'Unknown animation background');
+    return {...(a.background?{background:a.background}:{}),name:a.name??'Animation',duration:a.duration,tracks:a.tracks.map(({obj,keyframes=[]},i)=>{
+      const {shape,obj_id=shape+'_'+i} = obj;
+      check(Object.hasOwn(ranges,shape) && typeof obj_id==='string','Unknown object type or invalid name');
+      check(Array.isArray(keyframes));
+      const keys = keyframes.map(({time,state:s})=>{
+        check(Number.isFinite(time) && time>=0 && s && vector(s.pos) && s.params && s.color,'Invalid keyframe');
+        return {time,state:state(shape,s)};
+      }).sort((a,b)=>a.time-b.time);
+      // Older files can put a static pose directly on obj instead of a key.
+      const staticPose=['pos','color','params','visible','layer'].some(k=>Object.hasOwn(obj,k));
+      if(!keys.length && staticPose) keys.push({time:0,state:state(shape,obj)});
+      return {obj:{shape,obj_id},keyframes:keys};
+    })};
+  }
+  // Python rounds exact halves to even.
+  const round = x => x%1===.5 ? 2*Math.round((x-.5)/2) : Math.round(x);
+  function at(track,t) {
+    const keys=track.keyframes;
+    if(!keys.length) return state(track.obj.shape);
+    const i=keys.findIndex(k=>k.time>=t);
+    if(i<0) return keys[keys.length-1].state;
+    if(!i || keys[i].time===t) return keys[i].state;
+    const left=keys[i-1], right=keys[i], a=left.state,b=right.state;
+    const f=(t-left.time)/(right.time-left.time), near=f<.5?a:b;
+    const mix=(v,w)=>v+(w-v)*f;
+    const params={...a.params};
+    for(const [k,v] of Object.entries(b.params)) params[k]=mix(a.params[k]??0,v);
+    return {...near,params,pos:a.pos.map((v,j)=>mix(v,b.pos[j])),
+      color:{...near.color,rgb:a.color.rgb.map((v,j)=>round(mix(v,b.color.rgb[j])))}};
+  }
+  function rgb(c,f) {
+    if(c.mode==='rgb') return c.rgb;
+    if(c.channel==='channel6') return [0,4,2].map(k=>255*clamp(Math.abs((6*f+k)%6-3)-1));
+    const palette=[[255,0,0],[0,255,0],[0,0,255],[255,255,255],[255,153,25]];
+    return palette[Number(c.channel.slice(7))-1] || palette[0];
+  }
+  function axis(p,shape) {
+    if(shape==='plane') {
+      const y=p.yaw_deg*PI/180, a=p.pitch_deg*PI/180;
+      return [sin(a)*cos(y),sin(a)*sin(y),cos(a)];
+    }
+    const d=[p.dir_x,p.dir_y,p.dir_z], len=hypot(...d);
+    return len<1e-6?[0,0,-1]:d.map(v=>v/len);
+  }
+  function helix(p) {
+    return Array.from({length:200},(_,i)=>{
+      const f=i/199, a=f*p.turns*2*PI+p.phase*PI/180;
+      return [p.radius*cos(a),p.radius*sin(a),p.height*f];
+    });
+  }
+  // Prepare once per object, not per LED.
+  function influence(shape,p) {
+    const fade=d=>clamp(1-d/max(.001,p.falloff));
+    if(shape==='sphere') return (x,y,z)=>fade(hypot(x,y,z)-p.radius);
+    if(shape==='spiral') {
+      const path=helix(p);
+      return (x,y,z)=>{
+        let best=Infinity;
+        for(const q of path) best=min(best,(x-q[0])**2+(y-q[1])**2+(z-q[2])**2);
+        return fade(sqrt(best)-p.tube_radius);
+      };
+    }
+    const [u,v,w]=axis(p,shape);
+    return (x,y,z)=>{
+      const d=x*u+y*v+z*w;
+      if(shape==='plane') return +(d<=0 && -d<=p.thickness*(1+1e-9));
+      if(d<0 || d>p.height || !p.height) return 0;
+      return fade(sqrt(max(0,x*x+y*y+z*z-d*d))-d/p.height*p.base_radius);
+    };
+  }
+  function frame(project,t,points,base) {
+    const groups=new Map();
+    for(const track of project.tracks) {
+      const s=at(track,t);
+      if(!s.visible) continue;
+      if(!groups.has(s.layer)) groups.set(s.layer,[]);
+      groups.get(s.layer).push({pos:s.pos,light:influence(track.obj.shape,s.params),color:rgb(s.color,t/project.duration)});
+    }
+    const layers=[...groups.keys()].sort((a,b)=>a-b).map(k=>groups.get(k));
+    return points.map(([x,y,z],i)=>{
+      const out=base?[...base[i]]:[0,0,0];
+      for(const layer of layers) {
+        const sum=[0,0,0];
+        let coverage=0;
+        for(const {pos,light,color} of layer) {
+          const b=light(x-pos[0],y-pos[1],z-pos[2]);
+          coverage=max(coverage,b);
+          for(let j=0;j<3;j++) sum[j]+=b*color[j];
+        }
+        for(let j=0;j<3;j++) out[j]=out[j]*(1-coverage)+min(255,sum[j]);
+      }
+      return out.map(v=>min(255,v));
+    });
+  }
+  function serialize(project) {
+    // Python infers a NumPy integer array for [0,0,-1] and cannot normalize
+    // it in place. Keep integral direction components as JSON floats.
+    return JSON.stringify(project,null,2).replace(/^( +"dir_[xyz]": -?\d+)(?=,?$)/gm,'$1.0');
+  }
+  function adjacent(track,t,direction,duration) {
+    let previous;
+    for(const {time} of track?.keyframes ?? []) {
+      if(time>duration) break;
+      if(direction>0 && time>t+.0001) return time;
+      if(time<t-.0001) previous=time;
+    }
+    return direction<0 ? previous : undefined;
+  }
+  // Built-in Plane is independent of the editor's keyframed plane shape.
+  // Match fx_plane.cpp: a random axis, direction and hue per traversal.
+  function sweep(points) {
+    const axes=[0,1,2].map(axis=>{
+      const values=points.map(p=>p[axis]),lo=min(...values),hi=max(...values);
+      return values.map(v=>hi===lo?0:2*(v-lo)/(hi-lo)-1);
+    });
+    const trail=new Float32Array(points.length);
+    let state;
+    function spawn() {
+      const direction=Math.random()<.5?-1:1;
+      const hue=rgb({mode:'channel',channel:'channel6'},Math.random());
+      const white=Math.random()*55;
+      state={direction,position:-direction,axis:Math.floor(Math.random()*3),
+        rgb:hue.map(c=>Math.round(white+c*(1-white/255)))};
+      trail.fill(0);
+    }
+    function sync(next) {
+      if(!next || !axes[next.axis] || !vector(next.rgb)) return;
+      if(next.serial!==state.serial || next.axis!==state.axis || next.direction!==state.direction) trail.fill(0);
+      state={...next};
+    }
+    function advance(dt) {
+      // Substep so slower preview frames do not skip the edge of the band.
+      const steps=max(1,Math.ceil(dt*60)), step=dt/steps;
+      for(let n=0;n<steps;n++) {
+        state.position+=state.direction*(state.speed??.4)*step;
+        if(state.direction*state.position>=1 && !trail.some(v=>v>10/255)) spawn();
+        const width=state.width??.15,fade=(1-(state.fade??15)/256)**(60*step);
+        axes[state.axis].forEach((v,i)=>{
+          const distance=Math.abs(v-state.position);
+          trail[i]=distance<width ? 1-distance/width : state.trail===false?0:trail[i]*fade;
+        });
+      }
+      return axes[state.axis].map((_,i)=>state.rgb.map(c=>c*trail[i]));
+    }
+    spawn();return {advance,sync,spawn};
+  }
+  // Each preview owns its random state, separate from keyframe time and camera redraws.
+  function preview(points) {
+    const plane=sweep(points),hue=t=>rgb({mode:'channel',channel:'channel6'},t%1);
+    const random=hue(Math.random()),stars=points.map(()=>[0,0,0]);
+    const wave=[[255,0,0],[255,165,0],[255,255,0],[0,128,0],[0,0,255],[128,0,128]];
+    let steps=0,elapsed=0;
+    function render(movie,t,dt=0,solid) {
+      dt=clamp(dt,0,.5);elapsed+=dt;
+      const phase=elapsed*.3;
+      let base;
+      switch(movie.background) {
+        case 'Plane':base=plane.advance(dt);break;
+        case 'Twinkle':
+          steps+=dt*60;
+          while(steps>=1) {
+            steps--;
+            for(const led of stars) for(let c=0;c<3;c++) led[c]*=.92;
+            stars[Math.floor(Math.random()*stars.length)]=hue(Math.random());
+          }
+          base=stars;break;
+        case 'Spiral':base=points.map(([x,y,z])=>hue(Math.atan2(x,y)/(2*Math.PI)+.5+phase).map(v=>v*(.5+.25*z)));break;
+        case 'Rainbow':base=points.map((_,i)=>hue(phase+i*7/256));break;
+        case 'Spectrum':base=points.map(()=>hue(phase));break;
+        case 'Wave':base=points.map((_,i)=>wave[Math.floor(((i-elapsed*40)%points.length+points.length)%points.length*6/points.length)]);break;
+        case 'Solid':base=points.map(()=>solid||[255,255,255]);break;
+        case 'Random Color':base=points.map(()=>solid||random);break;
+      }
+      return base && !movie.tracks.length?base:frame(movie,t,points,base);
+    }
+    return {render,sync:plane.sync};
+  }
+  return {preview,sweep,influence,adjacent,ranges,normalize,load,serialize,state,at,rgb,axis,helix,frame,clamp};
+})();
+
+function paintPlaying(name) {
+  const bar=document.getElementById('playingBar');
+  bar.dataset.name=name;document.getElementById('pauseMovie').disabled=!name;
+
+  for(const b of document.querySelectorAll('#savedList [data-tree]')) {
+    b.setAttribute('aria-pressed',String(b.dataset.tree===name));
+  }
+}
+
+function createPlaybackList() {
+  const $=id=>document.getElementById(id),list=$('savedList');
+  let generation=0;
+
+  const message=(text,error=false)=>{
+    setText('movieMessage',text);$('movieMessage').classList.toggle('error',error);
+  };
+  async function call(url,method='GET') {
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+    try {
+      const response=await fetch(url,{method,cache:'no-store',signal:controller.signal});
+      const text=await response.text();
+      if(!response.ok) throw Error(text.slice(0,140)||`Tree error ${response.status}`);
+      return text;
+    } finally {clearTimeout(timeout);}
+  }
+  async function play(name) {
+    if(offline) return consoleView.choose(name);
+    const buttons=[$('pauseMovie'),...$('savedMovies').querySelectorAll('button')];
+    buttons.forEach(b=>b.disabled=true);message('Starting '+name+'…');
+    try {
+      await call('/animation/play?name='+encodeURIComponent(name),'POST');
+      consoleView.invalidate();
+      const confirmed=await fetchStatus();
+      if(confirmed?.animation!==name) throw Error('Playback not confirmed. Check the tree connection.');
+      message('');
+    } catch(err) {message(err.message,true);}
+    finally {buttons.forEach(b=>b.disabled=false);paintPlaying($('playingBar').dataset.name||'');}
+  }
+  async function refresh() {
+    const id=++generation;let names=offline?examples:[],hint='';
+    if(!offline) {
+      message('Loading tree animations…');
+      try {names=JSON.parse(await call('/animations')).names.sort();}
+      catch {hint='Tree library unavailable. Check the connection and refresh.';}
+    }
+    if(id!==generation) return;
+    list.replaceChildren();
+
+
+    for(const name of names) {
+      const button=document.createElement('button');
+      button.type='button';button.dataset.tree=name;
+      button.textContent=name;
+      button.onclick=()=>play(name);
+      list.append(button);
+    }
+    paintPlaying($('playingBar').dataset.name||'');
+    $('emptyLibrary').hidden=!!list.children.length;
+    message(hint);
+  }
+  $('refreshMovies').onclick=refresh;
+  return {refresh};
+}
+
+function bundledPoints() {
+  const bundled=[[-13,25,92],[-17,11,3],[-22,16,3],[-74,75,8],[-54,83,21],[-104,84,15],[-122,124,44],[-117,132,107],[-64,85,101],[-18,118,87],[-50,50,72],[2,87,74],[-24,24,76],[-11,18,59],[-48,100,45],[18,43,7],[-12,18,58],[34,41,3],[18,53,13],[16,42,6],[40,76,3],[32,98,7],[44,158,36],[44,159,56],[48,206,112],[38,146,106],[48,89,106],[91,92,82],[98,56,77],[32,20,85],[66,25,67],[4,36,81],[49,35,23],[30,32,3],[24,24,6],[71,-20,12],[77,-17,10],[96,-21,11],[108,-6,14],[135,-32,3],[178,-46,23],[199,-36,101],[134,0,64],[86,20,55],[45,48,3],[17,10,76],[52,0,35],[0,-22,37],[-5,-11,2],[56,-56,24],[16,-36,43],[50,-67,3],[28,-88,28],[56,-59,2],[40,-74,25],[50,-83,12],[84,-106,52],[54,-82,41],[26,-134,63],[34,-128,66],[-12,-106,18],[25,-122,36],[-9,-71,6],[2,-64,15],[-42,-54,19],[-11,-14,2],[-33,-32,13],[-19,-104,14],[-49,-100,22],[-56,-122,25],[-69,-93,80],[-81,-88,73],[-126,-42,48],[-54,-40,8],[-116,-15,16],[-62,-34,9],[-24,0,3],[-23,-2,3],[-26,10,93],[-54,-15,11],[-53,-20,10],[-98,-3,21],[-86,-18,14],[-153,-11,30],[-153,-26,33],[-127,-33,23],[-125,12,56],[-45,20,45],[-39,11,39],[-94,56,14],[-62,37,64],[-58,32,40],[-53,48,62],[-48,42,37],[-75,27,10],[-84,67,12],[-95,57,15],[-125,55,52],[-112,-15,80],[-36,29,80],[-40,6,26],[-7,22,67],[-20,46,111],[-6,18,68],[-12,57,44],[-16,60,43],[1,76,37],[-6,83,35],[-40,105,24],[-20,144,38],[14,220,62],[3,184,66],[-14,136,86],[37,104,100],[8,53,99],[11,43,66],[12,43,64],[37,-21,129],[12,41,64],[32,55,49],[18,51,94],[81,118,67],[94,156,85],[79,124,149],[93,117,150],[53,62,151],[20,39,107],[32,17,111],[21,10,129],[14,-5,167],[0,25,98],[33,9,73],[35,-2,105],[87,38,128],[86,6,184],[106,-2,164],[89,-13,150],[48,4,134],[29,9,89],[-8,-36,84],[38,-12,114],[87,-36,114],[122,-58,103],[130,18,138],[138,-38,133],[119,4,174],[138,24,155],[106,15,140],[94,10,168],[33,-6,144],[-8,-18,162],[11,-45,166],[1,-51,134],[25,-69,96],[42,-108,106],[55,-117,140],[74,-110,116],[106,-121,160],[44,-88,192],[76,-80,202],[13,-48,168],[0,-45,85],[-9,-31,163],[14,-59,100],[-9,-29,110],[2,-44,62],[9,-46,95],[-4,-122,77],[7,-120,46],[30,-152,47],[10,-183,73],[-10,-151,69],[-31,-212,105],[-18,-132,87],[-10,-115,81],[-60,-127,121],[-42,-96,101],[-8,-87,86],[-18,-32,90],[-74,-65,64],[-64,-42,38],[-56,-30,74],[-73,-60,30],[-96,-48,43],[-79,-82,86],[-78,-63,84],[-73,-82,108],[-41,-30,87],[-58,-50,52],[-38,1,116],[-36,3,120],[-22,2,151],[-45,18,128],[-51,18,123],[-43,11,86],[-96,0,100],[-78,24,91],[-93,8,93],[-76,4,111],[-59,0,129],[-23,40,118],[-8,40,141],[-22,53,116],[-30,69,83],[-55,83,96],[-15,82,108],[5,86,126],[-17,65,159],[9,66,92],[-9,33,146],[11,29,152],[48,3,184],[10,4,159],[22,0,168],[5,21,149],[56,70,142],[72,78,142],[104,74,184],[98,70,209],[94,28,244],[56,11,216],[89,-22,182],[52,-2,181],[-21,-26,134],[54,13,167],[13,-39,181],[70,-58,188],[70,-65,144],[62,-92,190],[82,-66,170],[55,-47,191],[19,-41,183],[20,-55,180],[7,-45,180],[23,-58,188],[1,-57,181],[-8,-102,192],[36,-71,203],[18,-78,235],[11,-50,217],[-2,-55,174],[0,-46,173],[-16,-37,167],[-19,-40,162],[-24,-49,160],[-36,-58,162],[-68,-115,206],[-59,-120,202],[-61,-109,205],[-88,-102,142],[-32,-37,112],[-42,-28,62],[-58,-47,63],[-15,-84,87],[-19,-66,124],[-60,-78,138],[-25,-46,159],[-77,15,119],[-11,-18,168],[-60,15,160],[-47,14,185],[-38,-14,164],[-93,34,170],[-52,-18,152],[-76,6,162],[-75,-23,196],[-83,-11,196],[-36,9,166],[-44,26,196],[-36,21,195],[-27,40,194],[-40,48,184],[-61,25,159],[-69,37,164],[-113,78,219],[-81,53,205],[-48,29,191],[-15,114,226],[-31,52,185],[-20,30,167],[4,61,214],[33,86,196],[-14,36,156],[38,83,148],[36,98,124],[0,74,136],[22,130,141],[-25,101,155],[-29,98,157],[-24,183,191],[-27,131,173],[-12,140,232],[-20,72,190],[-9,66,224],[22,86,199],[-6,11,196],[43,76,165],[32,46,156],[13,3,180],[57,21,203],[29,37,201],[34,27,171],[15,37,222],[46,-5,224],[45,-6,221],[53,-9,221],[71,2,217],[62,6,238],[108,-19,230],[53,-13,225],[33,5,257],[47,-10,222],[-10,-20,257],[35,-22,223],[37,-25,223],[40,-65,217],[12,-110,228],[42,-108,228],[-21,-125,230],[13,-48,228],[-17,-32,267],[-24,-38,169],[-40,-100,212],[-18,-76,262],[-33,-90,256],[-30,-66,248],[-31,-29,177],[-22,13,221],[-38,-7,267],[-72,-3,226],[-71,-2,230],[-108,-31,219],[-90,-42,183],[-75,-42,170],[-119,0,204],[-98,-19,198],[-94,-54,190],[-90,8,206],[-104,-37,212],[-65,1,214],[-54,15,227],[6,40,221],[-19,7,221],[-35,24,211],[-49,34,207],[-58,47,228],[-46,66,179],[-52,44,269],[-3,34,234],[9,42,224],[33,26,259],[18,30,224],[1,54,227],[16,112,233],[34,67,238],[47,115,220],[56,102,219],[53,62,226],[17,8,266],[11,38,303],[29,9,262],[52,-4,259],[47,16,257],[120,18,272],[100,-13,268],[138,-41,276],[54,-3,260],[39,15,301],[38,15,301],[-8,-35,259],[18,6,259],[39,-35,254],[56,-51,270],[-12,-110,289],[79,-142,282],[40,-62,301],[-2,-35,267],[-27,-16,271],[-12,-31,260],[0,-116,272],[-6,-143,299],[-34,-74,248],[-24,-128,322],[-36,-85,317],[-33,-29,264],[-22,-30,285],[-48,-10,274],[-43,18,270],[-49,-7,267],[-59,-11,265],[-53,-5,309],[-60,18,302],[-46,11,286],[-54,52,266],[4,33,266],[-11,46,261],[-28,42,263],[-74,63,342],[-10,48,299],[24,90,296],[-24,52,322],[24,106,282],[-10,80,271],[48,29,260],[46,34,291],[83,4,281],[44,16,304],[64,5,294],[29,14,300],[1,5,336],[27,10,290],[77,-19,330],[41,6,290],[78,-17,338],[30,14,304],[30,-1,333],[19,1,299],[-1,-45,317],[0,-23,293],[7,-33,292],[15,-26,221],[35,-6,293],[97,-84,298],[50,-67,300],[42,-20,324],[-4,-34,293],[-61,-37,364],[-28,-2,317],[-103,11,297],[-101,-2,302],[-26,-46,336],[-21,-42,330],[-24,-14,308],[-31,-5,321],[-32,-4,322],[-69,3,360],[-23,40,328],[-38,50,348],[30,91,300],[-48,32,300],[-46,-3,319],[-91,47,334],[-45,34,302],[-40,106,306],[-4,26,308],[-6,108,310],[22,39,310],[10,24,326],[66,28,323],[46,-37,319],[22,-40,355],[99,-12,387],[44,-23,318],[38,-15,316],[15,-7,320],[14,-30,321],[6,-5,344],[-10,-15,354],[-42,4,378],[-40,4,318],[-64,21,374],[-34,-1,351],[-29,-2,350],[-31,31,343],[-5,33,357],[-16,27,382],[-17,29,381],[-31,2,400],[-29,-2,400],[4,32,371],[-29,90,399],[0,124,415],[13,80,368],[54,80,360],[96,35,326],[123,41,340],[69,16,356],[83,10,358],[17,-26,361],[14,-40,390],[19,-42,355],[9,-31,358],[-7,-41,354],[-57,10,370],[-42,18,372],[-83,50,372],[-32,28,348],[-94,20,413],[-14,8,384],[-45,11,444],[5,16,434],[23,3,380],[20,5,402],[88,-45,424],[-5,-33,399],[84,-3,369],[46,2,366],[96,9,358],[20,-9,378],[50,1,321],[4,-27,383],[-22,-11,386],[20,-28,410],[-11,-29,394],[-7,-110,441],[-42,-24,408],[2,10,444],[-46,48,384],[-14,35,393],[37,-15,402],[-10,42,393],[8,31,373],[25,51,417],[32,12,393],[28,10,408],[65,-27,420],[28,0,430],[20,-3,449],[27,0,423],[1,-69,416],[53,5,389],[38,-21,373],[14,-50,356],[56,-8,366],[31,-22,384],[7,-31,410],[23,-4,429],[23,5,433],[-14,-36,432],[4,2,461],[2,-22,459],[11,-41,423],[8,-42,418],[-51,11,400],[13,-47,391],[16,-41,378],[-4,-35,386],[-6,-24,343],[-46,5,413],[8,6,354],[26,27,408],[37,42,437],[41,-33,433],[-4,-41,374],[10,-6,384],[-40,-57,374],[-8,-18,362],[-18,-29,411],[-18,-21,352],[-17,-13,292]];
+  return Animator.normalize(bundled.map(([x,y,z])=>({x,y,z})));
+}
+
+function bundledExample() {
+  return Animator.load({"name":"candy_cane_swirl","duration":2.0,"tracks":[{"obj":{"obj_id":"spiral_1","shape":"spiral"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":1.9338235294117647,"tube_radius":0.3,"falloff":0.03,"phase":0.0},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}},{"time":2.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":2.7941176470588234,"tube_radius":0.2296470588235294,"falloff":0.03,"phase":360.0},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}}]},{"obj":{"obj_id":"sphere_1","shape":"sphere"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,1.0],"params":{"radius":1.2808823529411764,"falloff":0.05},"color":{"mode":"rgb","rgb":[255,0,0],"channel":"channel1"},"visible":true,"layer":0}}]}]});
+}
+
+function createEditor() {
+  const $=id=>document.getElementById(id);
+  const {at,clamp,normalize,load,state,ranges}=Animator;
+  const copy=obj=>JSON.parse(JSON.stringify(obj));
+  const blank=()=>({name:'New Animation',duration:5,tracks:[]});
+  // Bundled snapshots allow first use without a server or a file picker.
+  const defaultPoints=bundledPoints();
+  let points=defaultPoints, source='corrected.json';
+  let project=bundledExample(),preview,previewProject,previewPoints,previewBase,previewTime=0;
+  let selected=0,t=0,zoom=1,playing=false,raf,last,filename='',dirty=false;
+  const undo=[],redo=[];
+  const track=()=>project.tracks[selected];
+  const current=()=>track()?.keyframes.find(k=>Math.abs(k.time-t)<.0001);
+  const snapshot=()=>JSON.stringify({project,selected,t,filename});
+  const note=(text,error=false)=>{
+    $('notice').hidden=!error;$('notice').textContent=error?text:'';
+    $('status').textContent=text;$('status').classList.toggle('error',error);
+  };
+  // The backing file belongs to the document, not an undo entry.
+  let binding=null, catalog=null, busy=false;
+  const hosted=location.protocol==='http:' || location.protocol==='https:';
+  function showOrigin() {
+    const label=binding ? (binding.kind==='tree'?'Tree':'Example')+' / '+binding.name : filename || 'Untitled';
+    $('origin').textContent=label+(dirty?' • Edited':'');$('origin').title=label;
+
+    $('treeSave').textContent=binding?.kind==='tree'?'Update tree':'Save to tree';
+  }
+  function restore(data) {
+    const s=JSON.parse(data);
+    project=load(s.project);selected=s.selected;t=s.t;filename=s.filename;
+  }
+  note('Example: candy_cane_swirl.json · Choose New to start blank');
+  window.addEventListener('beforeunload',event=>{
+    if(!dirty) return;
+    event.preventDefault();event.returnValue=true;
+  });
+  function checkpoint() {
+    pause();undo.push(snapshot());if(undo.length>100) undo.shift();redo.length=0;dirty=true;
+  }
+  function change(fn) {checkpoint();fn();refresh();showOrigin();}
+  function historyStep(from,to) {
+    if(!from.length) return;
+    pause();to.push(snapshot());restore(from.pop());dirty=true;refresh();showOrigin();
+  }
+  $('undo').onclick=()=>historyStep(undo,redo);
+  $('redo').onclick=()=>historyStep(redo,undo);
+  function replace(next,name='',target=null) {
+    if(dirty && !confirm('Discard unsaved changes and switch animations?')) return;
+    pause();project=next;selected=next.tracks.length?0:-1;t=0;zoom=1;filename=name;
+    binding=target;dirty=false;undo.length=redo.length=0;refresh();showOrigin();options();
+  }
+  $('fresh').onclick=()=>replace(blank());
+  async function readJSON(file,accept) {
+    if(!file) return;
+    try {accept(JSON.parse(await file.text()),file.name);}
+    catch(err) {note('Cannot open '+file.name+': '+err.message,true);}
+  }
+  function picker(button,input,accept) {
+    $(button).onclick=()=>$(input).click();
+    $(input).onchange=e=>{
+      readJSON(e.target.files[0],accept);
+      e.target.value='';
+    };
+  }
+  function openProject(data,name) {replace(load(data),name);}
+  function importLEDs(rows,name) {
+    points=normalize(rows);source=name;resetCamera();refresh();note('Preview coordinates loaded');
+  }
+  picker('openProject','projectFile',openProject);
+  picker('importLED','ledFile',importLEDs);
+  $('defaultLED').onclick=()=>{
+    points=defaultPoints;source='corrected.json';resetCamera();refresh();note('Bundled coordinates restored');
+  };
+  $('studio').ondragover=e=>e.preventDefault();
+  $('studio').ondrop=e=>{
+    e.preventDefault();
+    if(e.dataTransfer.files.length!==1) return note('Drop one JSON file at a time.');
+    readJSON(e.dataTransfer.files[0],(data,name)=>{
+      if(Array.isArray(data?.tracks)) openProject(data,name);
+      else importLEDs(data,name);
+    });
+  };
+  async function saveComputer(copyName=null) {
+    const data=copyName===null?project:{...project,name:copyName};
+    const name=(copyName||filename||project.name||'animation').replace(/[\\/:*?"<>|]/g,'_');
+    const suggestedName=/\.json$/i.test(name)?name:name+'.json';
+    const text=Animator.serialize(data);
+    const download=()=>{
+      const a=document.createElement('a');
+      a.download=suggestedName;
+      a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+      note('Download requested · '+suggestedName);
+    };
+    // Device HTTP pages and Firefox use a standard download.
+    if(!window.showSaveFilePicker || !window.isSecureContext) {download();return;}
+    try {
+      const handle=await window.showSaveFilePicker({suggestedName,
+        types:[{description:'Tree animation',accept:{'application/json':['.json']}}]});
+      const stream=await handle.createWritable();
+      await stream.write(text);await stream.close();
+      if(await (await handle.getFile()).text()!==text) throw Error('File contents could not be verified');
+      if(!copyName && !binding && Animator.serialize(project)===text) {dirty=false;showOrigin();}
+      note('Saved to computer · '+handle.name);
+    } catch(err) {
+      if(err.name==='SecurityError') download();
+      else if(err.name!=='AbortError') note('Save failed: '+err.message,true);
+    }
+  }
+  $('save').onclick=()=>saveComputer();
+  function options() {
+    const select=$('library'), active=binding ? binding.kind+':'+binding.name : '';
+    select.replaceChildren(new Option('Open animation…',''));
+    select.options[0].disabled=true;
+    for(const [kind,title,names] of [['tree','Tree',catalog?.names||[]],['example','Examples',offline?examples:[]]]) {
+      const group=document.createElement('optgroup');group.label=title;
+      for(const name of [...names].sort()) group.append(new Option(name,kind+':'+name));
+      if(names.length) select.append(group);
+    }
+    select.value=active;if(select.selectedIndex<0) select.selectedIndex=0;
+    $('reloadEntry').hidden=!binding || (binding.kind==='tree' && !catalog);
+    $('treeSave').disabled=!catalog;
+    $('destination').options[1].disabled=!catalog;
+    $('connection').textContent=catalog ? `${catalog.names.length} on tree · ${Math.floor(catalog.free/1024)} KiB free` : hosted?'Tree unavailable':'Offline · computer only';
+    showOrigin();
+  }
+  async function request(path,init={}) {
+    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+    try {
+      const res=await fetch(path,{...init,cache:'no-store',signal:controller.signal});
+      const text=await res.text();
+      if(!res.ok) throw Error(text.slice(0,140)||`Tree error ${res.status}`);
+      return {text,rev:res.headers.get('X-Revision')};
+    } finally {clearTimeout(timer);}
+  }
+  async function sync() {
+    if(hosted) {
+      catalog=null;
+      const data=JSON.parse((await request('/animations')).text);
+      if(!Array.isArray(data.names)) throw Error('Tree library not supported');
+      catalog=data;
+    }
+    options();
+  }
+  async function operation(fn) {
+    if(busy) return;
+    busy=true;pause();$('studio').inert=true;note('Working…');
+    try {await fn();}
+    catch(err) {note(err.message+' · Your edits are still here.',true);}
+    finally {busy=false;$('studio').inert=false;options();}
+  }
+  $('sync').onclick=()=>operation(async()=>{await sync();note('Library refreshed');});
+  const endpoint=name=>'/animation?name='+encodeURIComponent(name);
+  async function readEntry(kind,name) {
+    if(kind==='example') return {text:Animator.serialize(example(name))};
+    if(kind==='tree') {
+      const entry=await request(endpoint(name));
+      if(!entry.rev) throw Error('Tree did not return a file revision');
+      return entry;
+    }
+    throw Error('Unknown animation source');
+  }
+  $('reloadEntry').onclick=()=>openEntry(binding.kind+':'+binding.name);
+  $('library').onchange=()=>openEntry($('library').value);
+  function openEntry(value) {
+    const colon=value.indexOf(':');
+    if(colon<0) return;
+    const kind=value.slice(0,colon),name=value.slice(colon+1);
+    operation(async()=>{
+      const {text,rev}=await readEntry(kind,name);
+      replace(load(JSON.parse(text)),name+'.json',{kind,name,rev});
+    });
+  }
+  function storeTree(copyName=null) {
+    if(!catalog) {note('Reconnect and refresh, or save to your computer.',true);return;}
+    const updating=copyName===null && binding?.kind==='tree';
+    const name=updating?binding.name:(copyName??project.name).trim();
+    if(!/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {showCopy('tree',name);return;}
+    operation(async()=>{
+      const data=copyName===null?project:{...project,name};
+      const text=Animator.serialize(load(data));
+      const rev=updating?binding.rev:'new';
+      if(new Blob([text]).size>catalog.maxBytes) throw Error('Too large for tree. Save to computer instead.');
+      await request(endpoint(name)+'&rev='+encodeURIComponent(rev),{
+        method:'PUT',headers:{'Content-Type':'application/json'},body:text
+      });
+      const saved=await readEntry('tree',name);
+      if(saved.text!==text) throw Error('Could not verify saved file. Refresh before retrying');
+      if(copyName!==null) {project=data;undo.length=redo.length=0;}
+      binding={kind:'tree',name,rev:saved.rev};filename=name+'.json';dirty=false;
+      refresh();showOrigin();
+      try {await sync();} catch {note('Verified save. Refresh to reconnect.',true);return;}
+      note('Saved to tree · '+name);
+    });
+  }
+  $('treeSave').onclick=()=>storeTree();
+  function showCopy(kind,name) {
+    pause();$('copyName').setCustomValidity('');$('destination').value=kind;
+    $('copyName').value=(kind==='tree'?name.replace(/[^a-z0-9 _-]/gi,'_'):name).slice(0,32);
+    $('copyDialog').showModal();$('copyName').select();
+  }
+  $('copyProject').onclick=()=>showCopy(binding?.kind==='tree' && catalog?'tree':'computer',project.name+' copy');
+  $('copyName').oninput=$('destination').onchange=()=>$('copyName').setCustomValidity('');
+  $('cancelCopy').onclick=()=>$('copyDialog').close();
+  $('copyDialog').querySelector('form').onsubmit=e=>{
+    e.preventDefault();const name=$('copyName').value.trim();
+    if(!name) return;
+    if($('destination').value==='tree' && !/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {
+      $('copyName').setCustomValidity('Use plain letters, numbers, spaces, _ or -');
+      $('copyName').reportValidity();return;
+    }
+    $('copyDialog').close();
+    if($('destination').value==='tree') storeTree(name);else saveComputer(name);
+  };
+  $('title').onchange=e=>change(()=>{project.name=e.target.value;filename='';});
+  for(const name of backgrounds) $('background').add(new Option(name==='Plane'?'Plane · random sweep':name,name));
+  $('background').onchange=e=>change(()=>{
+    if(e.target.value) project.background=e.target.value;
+    else delete project.background;
+  });
+  $('duration').onchange=e=>{
+    const d=e.target.valueAsNumber;
+    if(!(d>0)) return refresh();
+    change(()=>{project.duration=d;t=Math.min(t,d);zoom=1;});
+    if(project.tracks.some(tr=>tr.keyframes.some(k=>k.time>d))) note('Keys past duration are preserved. Extend duration to edit them.');
+  };
+  const sortKeys=()=>track().keyframes.sort((a,b)=>a.time-b.time);
+  function ensureKey() {
+    let k=current();
+    if(!k) { k={time:t,state:copy(at(track(),t))};track().keyframes.push(k);sortKeys(); }
+    return k.state;
+  }
+  $('key').onclick=()=>change(ensureKey);
+  $('delKey').onclick=()=>change(()=>{const keys=track().keyframes;keys.splice(keys.indexOf(current()),1);});
+  function append(tr) {
+    selected=project.tracks.push(tr)-1;
+    requestAnimationFrame(()=>{$('scroll').scrollTop=$('scroll').scrollHeight;});
+  }
+  $('add').onchange=e=>{
+    const shape=e.target.value;if(!shape) return;e.target.value='';
+    change(()=>{
+      t=0;$('scroll').scrollLeft=0;
+      let i=project.tracks.length;
+      while(project.tracks.some(tr=>tr.obj.obj_id===shape+'_'+i)) i++;
+      append({obj:{shape,obj_id:shape+'_'+i},keyframes:[{time:0,state:state(shape,{pos:[0,0,1]})}]});
+    });
+  };
+  $('duplicate').onclick=()=>change(()=>{const tr=copy(track());tr.obj.obj_id+=' copy';append(tr);});
+  $('remove').onclick=()=>change(()=>{project.tracks.splice(selected,1);selected=Math.min(selected,project.tracks.length-1);});
+  $('objectName').onchange=e=>change(()=>track().obj.obj_id=e.target.value);
+  ['Red','Green','Blue','White','Orange','Rainbow'].forEach((label,i)=>$('channel').add(new Option(`${i+1} · ${label}`,'channel'+(i+1))));
+  for(const id of ['visible','layer','mode','rgb','channel']) $(id).onchange=e=>change(()=>{
+    const s=ensureKey(),v=e.target.value;
+    if(id==='visible') s.visible=e.target.checked;
+    else if(id==='layer') s.layer=clamp(Math.round(+v),0,99);
+    else if(id==='rgb') s.color.rgb=v.slice(1).match(/../g).map(h=>parseInt(h,16));
+    else s.color[id]=v;
+  });
+  let builtShape,fields=[];
+  function buildFields(shape) {
+    builtShape=shape;fields=[];$('position').replaceChildren();$('params').replaceChildren();
+    function field(id,[_,lo,hi,label],group,key) {
+      const row=document.createElement('div');row.className='field';
+      row.innerHTML=`<label for="${id}">${label}</label><input type="range" aria-label="${label} slider"><input type="number" id="${id}">`;
+      $(group==='pos'?'position':'params').append(row);
+      const [slider,number]=row.querySelectorAll('input');
+      let active=false;
+      for(const input of [slider,number]) {
+        Object.assign(input,{min:lo,max:hi,step:.001});
+        input.oninput=()=>{
+          if(!Number.isFinite(input.valueAsNumber)) return;
+          if(!active) {checkpoint();active=true;}
+          const v=clamp(input.valueAsNumber,lo,hi);
+          ensureKey()[group][key]=v;
+          (input===number?slider:number).value=v;
+          lanes();draw();
+        };
+        input.onchange=input.onblur=()=>{
+          if(active){active=false;showOrigin();}inspect();
+        };
+      }
+      fields.push({slider,number,group,key});
+    }
+    ['X','Y','Z'].forEach((label,i)=>field('pos'+label,[0,i===2?0:-2,i===2?3:2,label],'pos',i));
+    for(const [key,info] of Object.entries(ranges[shape])) field(key,info,'params',key);
+  }
+  function inspect() {
+    const tr=track(),shape=tr?.obj.shape;
+    $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+    $('props').hidden=!tr;$('empty').hidden=!!tr;$('key').disabled=!tr;
+    $('prevKey').disabled=Animator.adjacent(tr,t,-1,project.duration)===undefined;
+    $('nextKey').disabled=Animator.adjacent(tr,t,1,project.duration)===undefined;
+    $('delKey').disabled=!current();$('objectType').textContent=shape||'Objects';
+    if(!tr) { $('auto').textContent='';$('time').value=+t.toFixed(3);return; }
+    if(shape!==builtShape) buildFields(shape);
+    const s=at(tr,t);
+    $('objectName').value=tr.obj.obj_id;$('visible').checked=s.visible;$('layer').value=s.layer;
+    $('mode').value=s.color.mode;$('channel').value=s.color.channel;
+    if(!$('channel').value) $('channel').value='channel1';
+    $('rgb').hidden=s.color.mode!=='rgb';$('channel').hidden=!$('rgb').hidden;
+    $('rgb').value='#'+s.color.rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+    for(const {slider,number,group,key} of fields) slider.value=number.value=+s[group][key].toFixed(4);
+    $('auto').textContent=current()?'Editing key at '+t.toFixed(3)+' s':'Editing here creates a keyframe.';
+  }
+
+  // Keep pointer capture on the scroll container while moving keys across rows.
+  const scroller=$('scroll'),rows=$('lanes');
+  function choose(i) {
+    pause();selected=i;refresh();
+    const item=$('objects').children[i];
+    if(item) {
+      const box=$('objects');
+      const a=item.getBoundingClientRect(),b=box.getBoundingClientRect();
+      if(a.top<b.top || a.bottom>b.bottom) box.scrollTop+=(a.top-b.top);
+      if(a.left<b.left || a.right>b.right) box.scrollLeft+=(a.left-b.left);
+    }
+  }
+  function outliner() {
+    const box=$('objects');
+    // Reuse rows so selecting an object never resets scroll or keyboard focus.
+    while(box.children.length>project.tracks.length) box.lastChild.remove();
+    $('objectCount').textContent=project.tracks.length;
+    $('selection').textContent=track() ? 'Selected: '+(track().obj.obj_id || track().obj.shape) : 'No selection';
+    $('selection').title=$('selection').textContent;
+    project.tracks.forEach((tr,i)=>{
+      let b=box.children[i];
+      if(!b) {
+        b=document.createElement('button');
+        b.innerHTML='<i></i><span><b></b><small></small></span>';
+        b.onclick=()=>choose(i);box.append(b);
+      }
+      b.setAttribute('aria-pressed',String(i===selected));
+      b.title=tr.obj.obj_id;b.querySelector('b').textContent=tr.obj.obj_id||tr.obj.shape;
+    });
+  }
+  function lanes() {
+    outliner();
+    rows.style.width=`calc(${zoom*100}% - ${zoom-1} * var(--label))`;
+    rows.replaceChildren();
+    [null,...project.tracks].forEach((tr,n)=>{
+      const row=document.createElement('div');row.className='lane';row.dataset.index=n-1;
+      if(tr && n-1===selected) row.classList.add('chosen');
+      const label=document.createElement(tr?'button':'div');label.className='track';
+      const rail=document.createElement('div');rail.className='rail';row.append(label,rail);rows.append(row);
+      if(!tr) {
+        label.textContent='Tracks';
+        const slots=Math.max(2,Math.floor(rail.clientWidth/68));
+        const count=[2,4,5,8,10,20,25,40,50,100,200,250,500,1000].filter(v=>v<=slots).pop();
+        for(let j=0;j<=count;j++) {
+          const tick=document.createElement('span');tick.style.left=100*j/count+'%';
+          tick.textContent=+(project.duration*j/count).toFixed(3)+'s';rail.append(tick);
+        }
+        return;
+      }
+      label.append(document.createElement('i'),tr.obj.obj_id);label.title=tr.obj.obj_id;
+      label.onclick=()=>{pause();selected=n-1;refresh();};
+      tr.keyframes.forEach((k,i)=>{
+        if(k.time>project.duration) return;
+        const diamond=document.createElement('button');diamond.className='diamond';diamond.textContent='◆';
+        diamond.title=tr.obj.obj_id+' · '+k.time+' s';diamond.setAttribute('aria-label',diamond.title);
+        diamond.dataset.key=i;diamond.style.left=k.time/project.duration*100+'%';
+        diamond.onclick=e=>{if(!e.detail){pause();selected=n-1;t=k.time;refresh();}};
+        rail.append(diamond);
+      });
+    });
+  }
+  function cursor() {
+    $('time').value=+t.toFixed(4);
+    rows.style.setProperty('--cursor',100*t/project.duration+'%');
+    [...$('objects').children].forEach((b,i)=>{
+      const tr=project.tracks[i],s=at(tr,t);
+      b.firstChild.style.background=`rgb(${Animator.rgb(s.color,t/project.duration).join(',')})`;
+      const info=tr.obj.shape+' · Layer '+s.layer+(s.visible?'':' · Hidden');
+      const caption=b.querySelector('small');if(caption.textContent!==info) caption.textContent=info;
+    });
+    rows.querySelectorAll('i').forEach((dot,i)=>{
+      const s=at(project.tracks[i],t);
+      dot.style.background=s.visible?`rgb(${Animator.rgb(s.color,t/project.duration).join(',')})`:'#56675b';
+    });
+    rows.querySelectorAll('.diamond').forEach(el=>el.classList.toggle('here',
+      el.closest('.chosen') && track().keyframes[el.dataset.key]===current()));
+  }
+  let drag;
+  function seek(x) {
+    const rect=drag.rect;
+    t=clamp(Math.round((x-rect.left)/rect.width*project.duration*1000)/1000,0,project.duration);
+  }
+  scroller.onpointerdown=e=>{
+    const rail=e.target.closest('.rail');if(!rail || e.button!==0) return;
+    e.preventDefault();pause();scroller.setPointerCapture(e.pointerId);
+    const i=+rail.parentNode.dataset.index;if(i>=0) selected=i;
+    const key=track()?.keyframes[e.target.dataset.key];
+    drag={rect:rail.getBoundingClientRect(),key,x:e.clientX};
+    if(key) t=key.time;else seek(e.clientX);
+    refresh();
+  };
+  scroller.onpointermove=e=>{
+    if(!drag || !scroller.hasPointerCapture(e.pointerId)) return;
+    if(drag.key && !drag.moved) {
+      if(Math.abs(drag.x-e.clientX)<3) return;
+      checkpoint();drag.moved=true;
+    }
+    seek(e.clientX);
+    if(drag.key) {drag.key.time=t;sortKeys();lanes();}
+    inspect();draw();
+  };
+  scroller.onlostpointercapture=()=>{
+    if(drag?.moved) {
+      track().keyframes=track().keyframes.filter(k=>k===drag.key || Math.abs(k.time-t)>=.0001);
+      refresh();showOrigin();
+    }
+    drag=null;
+  };
+  const menu=$('menu');
+  document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target)) menu.hidden=true;});
+  scroller.oncontextmenu=e=>{
+    e.preventDefault();pause();menu.replaceChildren();
+    const i=Number(e.target.closest('.lane')?.dataset.index);
+    function action(label,fn) {
+      const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.hidden=true;fn();};menu.append(b);
+    }
+    if(i>=0) {
+      selected=i;refresh();
+      action('Rename',()=>{$('objectName').select();});action('Duplicate',()=>$('duplicate').click());
+      action(at(track(),t).visible?'Hide':'Show',()=>$('visible').click());
+      action('Add keyframe',()=>$('key').click());action('Delete track',()=>$('remove').click());
+    } else for(const name of Object.keys(ranges)) action('Add '+name,()=>{$('add').value=name;$('add').onchange({target:$('add')});});
+    menu.hidden=false;menu.style.left=Math.min(innerWidth-menu.offsetWidth,e.clientX)+'px';
+    menu.style.top=Math.min(innerHeight-menu.offsetHeight,e.clientY)+'px';
+  };
+  function magnify(f,x) {
+    const rail=rows.querySelector('.rail'), rect=rail.getBoundingClientRect();
+    const offset=(x??(scroller.getBoundingClientRect().left+scroller.clientWidth*.65))-rect.left;
+    zoom=clamp(zoom*f,1,32);refresh();
+    scroller.scrollLeft+=offset*(rows.querySelector('.rail').clientWidth/rect.width-1);
+  }
+  scroller.addEventListener('wheel',e=>{
+    if(e.shiftKey){e.preventDefault();magnify((e.deltaY||e.deltaX)<0?1.25:.8,e.clientX);}
+  },{passive:false});
+  $('in').onclick=()=>magnify(1.5);$('out').onclick=()=>magnify(1/1.5);$('fit').onclick=()=>magnify(1/zoom);
+  $('time').onchange=e=>{pause();t=clamp(+e.target.value,0,project.duration);refresh();};
+  for(const [id,direction] of [['prevKey',-1],['nextKey',1]]) {
+    $(id).onclick=()=>{
+      const time=Animator.adjacent(track(),t,direction,project.duration);
+      if(time===undefined) return;
+      pause();t=time;refresh();
+      rows.querySelector('.here')?.scrollIntoView({block:'nearest',inline:'center'});
+    };
+  }
+  $('start').onclick=()=>{pause();t=0;scroller.scrollLeft=0;refresh();};
+  function pause() {
+    playing=false;cancelAnimationFrame(raf);$('play').textContent='▶ Play';
+  }
+  function tick(now) {
+    if(now-last>=32) {t=(t+(now-last)*Number($('speed').value)/1000)%project.duration;last=now;draw();inspect();}
+    raf=requestAnimationFrame(tick);
+  }
+  $('play').onclick=()=>{
+    if(playing) return pause();
+    playing=true;last=performance.now();$('play').textContent='Ⅱ Pause';raf=requestAnimationFrame(tick);
+  };
+  $('studio').addEventListener('focusin',e=>{if(e.target.matches('input,select') && !['speed','wire','grid'].includes(e.target.id)) pause();});
+  document.addEventListener('keydown',e=>{
+    if($('studio').hidden || busy || $('copyDialog').open) return;
+    if(e.key==='Escape') menu.hidden=true;
+    if(e.key==='Enter' && e.target.matches('input')) {e.target.blur();return;}
+    const mod=e.ctrlKey||e.metaKey, key=e.key.toLowerCase();
+    if(mod && key==='s') {
+      e.preventDefault();
+      // Commit change-on-blur fields before serializing the download.
+      if(e.target.matches('input,select')) e.target.blur();
+      if(e.shiftKey) showCopy('computer',project.name);
+      else if(binding?.kind==='tree') storeTree();else saveComputer();
+      return;
+    }
+    if(e.target.matches('input,select')) return;
+    if(!mod && (key==='[' || key===']')) {
+      e.preventDefault();$(key==='['?'prevKey':'nextKey').click();return;
+    }
+    if(e.code==='Space') {e.preventDefault();if(!e.repeat) $('play').click();}
+    if(mod && ['y','z'].includes(key)){e.preventDefault();$(key==='y'||e.shiftKey?'redo':'undo').click();}
+  });
+
+  // Orthographic camera. Model space is Z-up, screen offsets are CSS pixels.
+  const canvas=$('view'),ctx=canvas.getContext('2d');
+  const {sin,cos,PI}=Math;
+  let yaw,pitch,scale,dx,dy,pointer;
+  const views={resetView:[.45,.18],frontView:[0,0],sideView:[PI/2,0],topView:[0,PI/2]};
+  function markView(active) {
+    for(const id of Object.keys(views)) $(id).setAttribute('aria-pressed',String(id===active));
+  }
+  function resetCamera(id='resetView') {
+    [yaw,pitch]=views[id];scale=1;dx=dy=0;markView(id);
+  }
+  resetCamera();
+  for(const id of Object.keys(views)) $(id).onclick=()=>{resetCamera(id);draw();};
+  $('grid').onchange=$('wire').onchange=draw;
+  function zoomView(f){scale=clamp(scale*f,.2,12);draw();}
+  $('smaller').onclick=()=>zoomView(.8);$('larger').onclick=()=>zoomView(1.25);
+  canvas.oncontextmenu=e=>e.preventDefault();
+  // Pick the nearest rendered LED. Cycle through overlapping shapes on repeat clicks.
+  let hits=[], lastPick='';
+  function pick(x,y) {
+    let nearest,dist=15;
+    for(const dot of hits) {
+      const d=Math.hypot(dot[0]-x,dot[1]-y);
+      if(d<=dist) {dist=d;nearest=dot;}
+    }
+    if(!nearest) return;
+    const q=nearest[4],matches=[];
+    project.tracks.forEach((tr,i)=>{
+      const s=at(tr,t);
+      if(s.visible && Animator.influence(tr.obj.shape,s.params)(...q.map((v,k)=>v-s.pos[k]))>0)
+        matches.push({i,layer:s.layer});
+    });
+    if(!matches.length) return;
+    matches.sort((a,b)=>b.layer-a.layer);
+    const key=q.join()+':'+matches.map(m=>m.i).join();
+    const n=key===lastPick ? (matches.findIndex(m=>m.i===selected)+1)%matches.length : 0;
+    lastPick=key;choose(matches[n].i);
+  }
+  canvas.onpointerup=e=>{
+    if(pointer?.id===e.pointerId && !pointer.pan && pointer.distance<5) {
+      const rect=canvas.getBoundingClientRect();pick(e.clientX-rect.left,e.clientY-rect.top);
+    }
+    pointer=null;
+  };
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);pointer={distance:0,x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey,id:e.pointerId};
+  };
+  canvas.onpointermove=e=>{
+    if(pointer?.id!==e.pointerId || !canvas.hasPointerCapture(e.pointerId)) return;
+    const x=e.clientX-pointer.x,y=e.clientY-pointer.y;
+    pointer.distance+=Math.hypot(x,y);
+    if(pointer.distance<5) return;
+    if(pointer.pan){dx+=x;dy+=y;} else {markView(null);yaw+=x*.01;pitch=clamp(pitch+y*.01,-PI/2,PI/2);}
+    pointer.x=e.clientX;pointer.y=e.clientY;draw();
+  };
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoomView(e.deltaY<0?1.1:1/1.1);},{passive:false});
+  const cross=([a,b,c],[x,y,z])=>[b*z-c*y,c*x-a*z,a*y-b*x];
+  function wireframe(shape,{params:p,pos},line) {
+    const origin=[0,0,0];
+    const stroke=(path,color='#a89bffc9')=>line(path.map(q=>q.map((x,i)=>x+pos[i])),color);
+    const arc=(fn,end=2*PI)=>Array.from({length:65},(_,i)=>fn(i/64*end));
+    if(shape==='spiral') return stroke(Animator.helix(p));
+    if(shape==='sphere') {
+      for(let i=0;i<3;i++) stroke(arc(a=>{const q=[p.radius*cos(a),p.radius*sin(a)];q.splice(i,0,0);return q;}));
+      return;
+    }
+    const n=Animator.axis(p,shape),r=cross(n,Math.abs(n[0])<.9?[1,0,0]:[0,1,0]);
+    const u=r.map(x=>x/Math.hypot(...r)),v=cross(n,u);
+    const point=(a,b,h=0)=>n.map((x,i)=>h*x+a*u[i]+b*v[i]);
+    if(shape==='cone') {
+      const ring=arc(a=>point(p.base_radius*cos(a),p.base_radius*sin(a),p.height));
+      stroke(ring);for(let i=0;i<64;i+=8) stroke([origin,ring[i]]);
+    } else {
+      stroke([[1,1],[-1,1],[-1,-1],[1,-1],[1,1]].map(([x,y])=>point(x/2,y/2)));
+      const angle=p.yaw_deg*PI/180,tip=point(0,0,.3);
+      stroke([origin,tip,point(.04,0,.22),tip,point(-.04,0,.22)],'#ff6677');
+      stroke(arc(a=>[.18*cos(a),.18*sin(a),0],angle),'#ffcf72');
+      stroke(arc(a=>[.18*sin(a)*cos(angle),.18*sin(a)*sin(angle),.18*cos(a)],p.pitch_deg*PI/180),'#70ffcc');
+    }
+  }
+  function draw() {
+    const w=canvas.clientWidth,h=canvas.clientHeight;if(!w || !h) return;
+    cursor();
+    const ratio=Math.min(devicePixelRatio,2),s=Math.min(w,h)*.405*scale;
+    if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)) {
+      canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+    function projectPoint([x,y,z]) {
+      const depth=x*sin(yaw)+y*cos(yaw);
+      return [w/2+dx+s*(x*cos(yaw)-y*sin(yaw)),h/2+dy-s*((z-1)*cos(pitch)+depth*sin(pitch)),depth*cos(pitch)-(z-1)*sin(pitch)];
+    }
+    function line(path,color) {
+      ctx.beginPath();ctx.strokeStyle=color;
+      for(const q of path){const [x,y]=projectPoint(q);ctx.lineTo(x,y);}ctx.stroke();
+    }
+    if($('grid').checked) for(let i=-1;i<=1;i+=.25) {
+      line([[i,-1,0],[i,1,0]],'#262b39');line([[-1,i,0],[1,i,0]],'#262b39');
+    }
+    ctx.font='11px monospace';ctx.fillStyle='#a7b1ce';
+    if($('grid').checked) for(const [label,q] of [['X',[1,0,0]],['Y',[0,1,0]],['Z',[0,0,2]]]) {
+      line([[0,0,0],q],'#454d63');const [x,y]=projectPoint(q);ctx.fillText(label,x+4,y-4);
+    }
+    if(project!==previewProject || points!==previewPoints || project.background!==previewBase) {
+      preview=Animator.preview(points);previewProject=project;previewPoints=points;
+      previewBase=project.background;previewTime=0;
+    }
+    const delta=t-previewTime+(playing && t<previewTime?project.duration:0);
+    previewTime=t;
+    const colors=preview.render(project,t,delta);
+    const dots=hits=points.map((q,i)=>[...projectPoint(q),colors[i],q]).sort((a,b)=>b[2]-a[2]);
+    function dot(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.fill();}
+    const size=clamp(s*.019,2,6);
+    for(const [x,y,,rgb] of dots) {
+      if(Math.max(...rgb)<5.1) {dot(x,y,size*.58,'#68738d');continue;}
+      const c=rgb.map(Math.round).join(',');
+      dot(x,y,size*2.7,`rgba(${c},.09)`);dot(x,y,size*1.6,`rgba(${c},.2)`);dot(x,y,size,`rgb(${c})`);
+    }
+    if(track() && $('wire').checked) wireframe(track().obj.shape,at(track(),t),line);
+  }
+  function refresh() {
+    showOrigin();
+    $('background').value=project.background||'';
+    $('empty').textContent=project.background?'Press Play to preview the background. Add an object to animate over it.':'Choose a background or add an object, then move the playhead and edit a property to create a keyframe.';
+    $('title').value=project.name;$('duration').value=project.duration;$('time').max=project.duration;
+    $('ledInfo').textContent=points.length+' LEDs · '+source;
+    $('defaultLED').hidden=points===defaultPoints;
+    lanes();inspect();draw();
+  }
+  new ResizeObserver(()=>{if(!$('studio').hidden){lanes();draw();}}).observe(canvas);
+  options();
+  if(hosted) sync().catch(()=>{options();note('Tree unavailable. You can still save to your computer.');});
+  return {refresh,pause};
 }

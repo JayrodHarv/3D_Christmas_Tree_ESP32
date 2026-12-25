@@ -1,104 +1,132 @@
 #include "fx_scheduler.h"
-#include <Arduino.h>
+#include "../anim/anim_player.h"
+#include "../anim/shuffle.h"
+#include "../scan/scan.h"
+#include <mutex>
 
-// ── Internal state ────────────────────────────────────────────────────────────
-static bool     s_running    = false;
-static int      s_queue[FX_OFF];   // FX_OFF is the last non-off effect index
-static int      s_queue_len  = 0;
-static int      s_queue_pos  = 0;
-static uint32_t s_started_at = 0;
+namespace {
+std::mutex queueLock;
+Shuffle<String> queue;
+bool running=false,shuffled=false,dirty=true;
+uint32_t intervalMs=SCHEDULE_DURATION_MS;
+std::vector<String> names;
 
-// ── Fisher-Yates shuffle ──────────────────────────────────────────────────────
-static void shuffle(int *arr, int len) {
-    for (int i = len - 1; i > 0; i--) {
-        int j   = random(0, i + 1);
-        int tmp = arr[i];
-        arr[i]  = arr[j];
-        arr[j]  = tmp;
-    }
+// Do not scan LittleFS on every status poll. Saves invalidate the catalog.
+void refresh() {
+    if(dirty) {names=animation_names();dirty=false;}
+}
+size_t roll(size_t n) {return random(n);}
+int position(const String& current,int direction) {
+    auto it=std::find(names.begin(),names.end(),current);
+    if(it==names.end()) return direction>0 ? -1 : 0;
+    return it-names.begin();
+}
+uint32_t started=0,pausedAt=0;
+uint32_t queueTime() {return anim_is_paused()?pausedAt:millis();}
+String resumeName="Spiral";
+
+const char* startFile(const String& name) {
+    if(scan_state()!=SCAN_IDLE) return "Stop the LED scan before playing";
+    if(auto error=anim_start(animation_path(name),name)) return error;
+    resumeName=name;
+    started=queueTime();
+    return nullptr;
 }
 
-// ── Build a shuffled queue, ensuring first effect != last effect of prev queue─
-static void build_queue(int avoid_first) {
-    s_queue_len = 0;
-
-    // Fill with all schedulable effects (everything before FX_OFF)
-    for (int i = 0; i < (int)FX_OFF; i++) {
-        s_queue[s_queue_len++] = i;
+bool advance(int direction) {
+    if(scan_state()!=SCAN_IDLE) return false;
+    refresh();
+    if(direction>0 && shuffled) direction=0;
+    String current=anim_now_playing();
+    int count=names.size();
+    int pos=position(current,direction);
+    // A bad file or missing LED map must not stall the loop or stop a good scene.
+    // A partial bag can end with invalid files. Allow one full round after it.
+    const int limit=direction?count:2*count;
+    for(int attempt=0;attempt<limit;attempt++) {
+        pos=(pos+direction+count)%count;
+        String name=direction ? names[pos] : queue.take(names,current,roll);
+        if(name==current && count>1) continue;
+        if(!startFile(name)) return true;
     }
-
-    shuffle(s_queue, s_queue_len);
-
-    // If the first item matches the one we want to avoid (end of last queue),
-    // swap it with the second item to prevent back-to-back repeats
-    if (s_queue_len > 1 && s_queue[0] == avoid_first) {
-        int tmp      = s_queue[0];
-        s_queue[0]   = s_queue[1];
-        s_queue[1]   = tmp;
-    }
+    // Keep a lone playable scene running if every other file failed.
+    return current.length() && !startFile(current);
+}
 }
 
-// ── Public API ────────────────────────────────────────────────────────────────
-void scheduler_start() {
-    s_running  = true;
-    s_queue_pos = 0;
-    build_queue(-1);   // -1 = no effect to avoid at start
-    effects_set((Effect)s_queue[0]);
-    s_started_at = millis();
-    Serial.printf("Scheduler started — %d effects, %ds each\n",
-                  s_queue_len, SCHEDULE_DURATION_MS / 1000);
-    Serial.printf("Queue: ");
-    for (int i = 0; i < s_queue_len; i++) {
-        Serial.printf("%s ", effects_name((Effect)s_queue[i]));
-    }
-    Serial.println();
+const char* scheduler_play(const String& name) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    return startFile(name);
 }
-
+bool scheduler_step(int direction) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    return advance(direction);
+}
+bool scheduler_pause(bool hold) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    if(!anim_is_playing()) return false;
+    if(hold==anim_is_paused()) return true;
+    if(!anim_pause(hold)) return false;
+    if(hold) pausedAt=millis();
+    else started+=millis()-pausedAt; // Keep the same remaining autoplay interval.
+    return true;
+}
+void scheduler_power() {
+    std::lock_guard<std::mutex> guard(queueLock);
+    running=false;
+    if(scan_state()!=SCAN_IDLE) {scan_stop();effects_set(FX_OFF);return;}
+    if(anim_is_playing() || current_effect!=FX_OFF) effects_set(FX_OFF);
+    else if(startFile(resumeName)) advance(1);
+}
+bool scheduler_start() {
+    std::lock_guard<std::mutex> guard(queueLock);
+    if(scan_state()!=SCAN_IDLE) return false;
+    running=anim_is_playing() || advance(1);
+    started=queueTime();
+    return running;
+}
 void scheduler_stop() {
-    s_running = false;
-    Serial.println("Scheduler stopped");
+    std::lock_guard<std::mutex> guard(queueLock);
+    running=false;
 }
-
 bool scheduler_is_running() {
-    return s_running;
+    std::lock_guard<std::mutex> guard(queueLock);
+    return running;
 }
-
-Effect scheduler_current() {
-    return (Effect)s_queue[s_queue_pos];
+void scheduler_library_changed() {
+    std::lock_guard<std::mutex> guard(queueLock);
+    dirty=true;
 }
-
-uint32_t scheduler_time_remaining() {
-    if (!s_running) return 0;
-    uint32_t elapsed = millis() - s_started_at;
-    if (elapsed >= SCHEDULE_DURATION_MS) return 0;
-    return SCHEDULE_DURATION_MS - elapsed;
+void scheduler_shuffle(bool enabled) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    shuffled=enabled;
 }
-
+void scheduler_duration(uint32_t seconds) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    intervalMs=seconds*1000;
+    started=queueTime();
+}
+void scheduler_status(JsonDocument& doc) {
+    std::lock_guard<std::mutex> guard(queueLock);
+    refresh();
+    String current=anim_now_playing();
+    String next;
+    if(!names.empty()) next=shuffled ? queue.peek(names,current,roll)
+        : names[(position(current,1)+1)%names.size()];
+    uint32_t elapsed=queueTime()-started;
+    doc["paused"]=anim_is_paused();
+    doc["powered"]=current.length()>0 || current_effect!=FX_OFF || scan_state()!=SCAN_IDLE;
+    doc["position_seconds"]=anim_current_time();
+    doc["animation"]=current;
+    doc["next_animation"]=next;
+    doc["shuffle"]=shuffled;
+    doc["scheduler_running"]=running;
+    doc["interval_seconds"]=intervalMs/1000;
+    doc["time_remaining_ms"]=!running || elapsed>=intervalMs ? 0 : intervalMs-elapsed;
+}
 void scheduler_tick() {
-    if (!s_running) return;
-
-    if (millis() - s_started_at < SCHEDULE_DURATION_MS) return;
-
-    // Time's up — advance to next effect
-    int last_effect = s_queue[s_queue_pos];
-    s_queue_pos++;
-
-    // End of queue — build a new shuffled one
-    if (s_queue_pos >= s_queue_len) {
-        s_queue_pos = 0;
-        build_queue(last_effect);   // avoid repeating the last effect
-        Serial.println("Scheduler: new queue built");
-        Serial.printf("Queue: ");
-        for (int i = 0; i < s_queue_len; i++) {
-            Serial.printf("%s ", effects_name((Effect)s_queue[i]));
-        }
-        Serial.println();
-    }
-
-    effects_set((Effect)s_queue[s_queue_pos]);
-    s_started_at = millis();
-
-    Serial.printf("Scheduler: next effect -> %s (%ds remaining in cycle)\n",
-                  effects_name((Effect)s_queue[s_queue_pos]),
-                  ((s_queue_len - s_queue_pos) * SCHEDULE_DURATION_MS) / 1000);
+    // Do not block frame updates while a web request parses a candidate.
+    std::unique_lock<std::mutex> guard(queueLock,std::try_to_lock);
+    if(!guard.owns_lock()) return;
+    if(running && !anim_is_paused() && millis()-started>=intervalMs && !advance(1)) running=false;
 }

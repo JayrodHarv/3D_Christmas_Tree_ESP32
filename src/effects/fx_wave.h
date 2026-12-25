@@ -3,4 +3,4 @@
 #include "../leds/leds.h"
 #include "../config.h"
 
-void fx_wave_run(float phase);
+void fx_wave_run(float delta);

@@ -1,0 +1,38 @@
+#pragma once
+#include <ArduinoJson.h>
+#include <cstring>
+#include "../anim/background.h"
+#include <cmath>
+
+namespace animation_file {
+inline bool validName(const char* s) {
+    const size_t n = strlen(s);
+    if (!n || n > 32 || s[0] == ' ' || s[n-1] == ' ') return false;
+    return strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-") == n;
+}
+
+// Parse the envelope and shape types without keeping every LED parameter in RAM.
+// The browser validates and normalizes every keyframe before upload.
+#ifdef ARDUINO
+template<class Input> int readByte(Input& in) { return in.read(); }
+#else
+inline int readByte(std::istream& in) { return in.get(); }
+#endif
+template<class Input> bool validProject(Input& in) {
+    JsonDocument filter, doc;
+    filter["background"]=true;
+    filter["duration"] = true;
+    filter["tracks"][0]["obj"]["shape"] = true;
+    if (filter.overflowed() || deserializeJson(doc, in, DeserializationOption::Filter(filter))) return false;
+    if(doc["background"].is<JsonVariant>() && background::index(doc["background"].as<const char*>())<0) return false;
+    float duration = doc["duration"] | 0.0f;
+    if (!(duration > 0) || !std::isfinite(duration) || !doc["tracks"].is<JsonArray>()) return false;
+    for (JsonVariant track : doc["tracks"].as<JsonArray>()) {
+        const char* shape = track["obj"]["shape"] | "";
+        if (strcmp(shape,"sphere") && strcmp(shape,"plane") && strcmp(shape,"spiral") && strcmp(shape,"cone")) return false;
+    }
+    int c;
+    while ((c = readByte(in)) >= 0) if (!c || !strchr(" \r\n\t", c)) return false;
+    return true;
+}
+}
