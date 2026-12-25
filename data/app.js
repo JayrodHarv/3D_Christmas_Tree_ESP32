@@ -9,7 +9,7 @@ function example(name) {
 // ── State ─────────────────────────────────────────────────────────────────────
 let NUM_LEDS = 0;
 let brightnessTimer  = null;
-let pollInterval     = null;
+let statusRequest = 0, statusPending = false;
 let countdownInterval = null;
 let schedulerEndTime = null;
 
@@ -27,7 +27,6 @@ window.addEventListener('DOMContentLoaded', () => {
       if(id===page) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
-    clearInterval(pollInterval);
     stopScanPolling();
     consoleView.show(page==='controls');
     if(page==='studio') {
@@ -36,15 +35,13 @@ window.addEventListener('DOMContentLoaded', () => {
     } else {
       editor?.pause();
       if(page==='controls') movies.refresh();
-      if(!offline) {
-        startPolling();
-        if(page==='setup') fetchScanStatus();
-      }
+      if(!offline && page==='setup') fetchScanStatus();
     }
     window.scrollTo(0,0);
   }
   window.addEventListener('hashchange',navigate);
   navigate();
+  if(!offline) startPolling();
 });
 
 // Device commands only run on a hosted page. File mode renders a local preview.
@@ -99,17 +96,20 @@ function createConsole() {
   let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('freeze').hidden=!frozen;
   function connection(ready) {
-    $('deviceState').textContent=offline?'Offline preview':ready?'Connected':'Disconnected';
-    $('deviceState').classList.toggle('live',ready&&!offline);
-    $('offlineHint').hidden=!offline;
-    $('setupHint').hidden=!offline;
-    if(offline || !ready) setText('s-coords',offline?'Offline':'Disconnected');
+    const badge=$('deviceState'),live=ready&&!offline;
+    const label=live?'Tree connected':'Tree disconnected';
+    if(offline || statusRequest) {
+      if(badge.textContent!==label) badge.textContent=label;
+      badge.classList.toggle('live',live);
+      badge.classList.toggle('disconnected',!live);
+    }
+    if(!live) setText('s-coords','');
     if(!ready) $('pauseMovie').disabled=true;
 
     for(const id of ['btn-power','brightness-slider','prevFx','nextFx','playbackRate','btn-scheduler','shuffleSaved','intervalSeconds']) $(id).disabled=!ready;
 
     for(const id of ['uploadBox','scan-card']) $(id).disabled=!ready||offline;
-    if(!ready) {stopCountdown();$('s-countdown').hidden=true;setText('nextName','—');setText('s-effect','Not connected');}
+    if(!ready) {stopCountdown();$('s-countdown').hidden=true;setText('nextName','—');setText('s-effect','—');setText('playSource','Animation');}
   }
   function brightness(value) {
     level=Number(value);const slider=$('brightness-slider');slider.value=value;
@@ -123,7 +123,7 @@ function createConsole() {
     $('btn-power').title=powered?'Turn off':'Turn on';
     $('pauseMovie').textContent=paused?'Resume':'Pause';
     $('pauseMovie').classList.toggle('resume',paused);
-    $('playSource').textContent=paused?'Paused':offline?'Offline preview':powered?'Playing on tree':'Power';
+    $('playSource').textContent=paused?'Paused':powered?'Now playing':'Power';
     $('s-effect').textContent=animation || (powered?'Manual color':'Off');
     paintPlaying(animation);
     draw();
@@ -227,7 +227,7 @@ function createConsole() {
     if(!visible) return;
     const movie=powered?project:null,coords=points;
     const colors=movie?renderer.render(movie,time%movie.duration,delta,solid,time):null;
-    const label=!powered?'Off':paused?'Paused':animation&&!project?'Loading preview…':offline?'Offline preview':'Approximate preview';
+    const label=!powered?'Off':paused?'Paused':animation&&!project?'Loading preview…':'Animation preview';
     if($('screenLabel').textContent!==label) $('screenLabel').textContent=label;
     ctx.clearRect(0,0,560,520);
     for(let i=0;i<coords.length;i++) {
@@ -265,19 +265,26 @@ function createConsole() {
 // ── Polling — fetch status every 2 seconds ────────────────────────────────────
 function startPolling() {
   fetchStatus();
-  pollInterval = setInterval(fetchStatus, 2000);
+  setInterval(()=>{if(!statusPending) fetchStatus();}, 2000);
 }
 
 async function fetchStatus() {
+  const id=++statusRequest,controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),4000);
+  statusPending=true;
   try {
-    const res  = await fetch('/status',{cache:'no-store'});
+    const res=await fetch('/status',{cache:'no-store',signal:controller.signal});
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    if(id!==statusRequest) return;
+    if(!Number.isFinite(data?.num_leds)) throw Error('Invalid status');
     updateUI(data);
     return data;
   } catch (e) {
-    consoleView.connection(false);
-    log('Status fetch failed: ' + e.message, 'err');
+    if(id===statusRequest) consoleView.connection(false);
+  } finally {
+    clearTimeout(timer);
+    if(id===statusRequest) statusPending=false;
   }
 }
 
@@ -875,7 +882,7 @@ function createPlaybackList() {
       await call('/animation/play?name='+encodeURIComponent(name),'POST');
       consoleView.invalidate();
       const confirmed=await fetchStatus();
-      if(confirmed?.animation!==name) throw Error('Playback not confirmed. Check the tree connection.');
+      if(confirmed?.animation!==name) throw Error('Playback not confirmed.');
       message('');
     } catch(err) {message(err.message,true);}
     finally {buttons.forEach(b=>b.disabled=false);paintPlaying($('playingBar').dataset.name||'');}
@@ -885,7 +892,7 @@ function createPlaybackList() {
     if(!offline) {
       message('Loading tree animations…');
       try {names=JSON.parse(await call('/animations')).names.sort();}
-      catch {hint='Tree library unavailable. Check the connection and refresh.';}
+      catch {hint='Could not load animations. Try refreshing.';}
     }
     if(id!==generation) return;
     list.replaceChildren();
@@ -1051,7 +1058,7 @@ function createEditor() {
     $('reloadEntry').hidden=!binding || (binding.kind==='tree' && !catalog);
     $('treeSave').disabled=!catalog;
     $('destination').options[1].disabled=!catalog;
-    $('connection').textContent=catalog ? `${catalog.names.length} on tree · ${Math.floor(catalog.free/1024)} KiB free` : hosted?'Tree unavailable':'Offline · computer only';
+    $('connection').textContent=catalog ? `${catalog.names.length} on tree · ${Math.floor(catalog.free/1024)} KiB free` : '';
     showOrigin();
   }
   async function request(path,init={}) {
@@ -1103,7 +1110,7 @@ function createEditor() {
     });
   }
   function storeTree(copyName=null) {
-    if(!catalog) {note('Reconnect and refresh, or save to your computer.',true);return;}
+    if(!catalog) {note('Refresh the library or save to your computer.',true);return;}
     if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) return note('Update the tree firmware for random angles, or save to computer.',true);
     if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) return note('Update the tree firmware for Motion playback, or save to computer.',true);
     const updating=copyName===null && binding?.kind==='tree';
@@ -1122,7 +1129,7 @@ function createEditor() {
       if(copyName!==null) {project=data;undo.length=redo.length=0;}
       binding={kind:'tree',name,rev:saved.rev};filename=name+'.json';dirty=false;
       refresh();showOrigin();
-      try {await sync();} catch {note('Verified save. Refresh to reconnect.',true);return;}
+      try {await sync();} catch {note('Saved. Refresh the library.',true);return;}
       note('Saved to tree · '+name);
     });
   }
@@ -1687,6 +1694,6 @@ function createEditor() {
   }
   new ResizeObserver(()=>{if(!$('studio').hidden){lanes();draw();}}).observe(canvas);
   options();
-  if(hosted) sync().catch(()=>{options();note('Tree unavailable. You can still save to your computer.');});
+  if(hosted) sync().catch(()=>options());
   return {refresh,pause};
 }

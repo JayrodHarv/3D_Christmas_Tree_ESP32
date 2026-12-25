@@ -196,7 +196,7 @@ input[type="file"]::file-selector-button {
 body {font-family:"Segoe UI",Ubuntu,Arial,sans-serif;padding:0 20px 18px;accent-color:var(--accent)}
 header,#studio {max-width:1560px;margin:auto}
 header,nav,h1,nav a,.tools,.group,#studio label {display:flex;align-items:center;gap:8px}
-header {min-height:64px;justify-content:space-between;border-bottom:1px solid var(--border);margin-bottom:12px}
+header {flex-wrap:wrap;min-height:64px;justify-content:space-between;border-bottom:1px solid var(--border);margin-bottom:12px}
 header h1 {color:var(--text);font-size:19px;letter-spacing:-.5px;margin:0}
 svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1 svg {width:28px;height:28px;color:var(--accent)}
@@ -380,8 +380,18 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 :is(#setup,#controls) button:hover:not(:disabled) {border-color:#85879f;background:#303647}
 #controls button:disabled {cursor:default;opacity:.48}
 #controls .monitor {display:flex;flex-direction:column;position:relative;background:#11141c;overflow:hidden}
-#deviceState {font-size:13px;color:#cdd2e1;display:flex;align-items:center;gap:8px}
+.brand {display:flex;align-items:center;gap:14px;white-space:nowrap}
+@media(max-width:740px){
+  header {flex-direction:column;justify-content:center;padding:7px 0 10px}
+  .brand {justify-content:center;gap:10px}
+  header nav {align-self:stretch}
+  header nav a {flex:1;justify-content:center}
+}
+#deviceState {font-size:12px;font-weight:500;color:#f5be77;display:flex;align-items:center;gap:8px}
 #deviceState:before {content:'';width:7px;height:7px;border-radius:50%;background:#f5be77;box-shadow:0 0 0 4px #f5be7712}
+#deviceState.live {color:#76e5b7}
+#deviceState.disconnected {color:#f59ba4}
+#deviceState.disconnected:before {background:currentColor;box-shadow:0 0 0 4px #f59ba414}
 #deviceState.live:before {background:#76e5b7;box-shadow:0 0 0 4px #76e5b71c}
 #controls #btn-power {border-radius:50%;width:44px;height:44px;padding:0}
 #controls #btn-power[aria-pressed=true] {background:#beaeff;color:#201738;border-color:#c5baff}
@@ -417,7 +427,7 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 #controls #savedMovies {grid-column:1/-1;padding-top:13px;display:flex;flex-direction:column;min-height:194px}
 #controls #refreshMovies {border:none;background:none;color:var(--muted);margin-right:-9px}
 #controls a {color:#c5baff}
-#movieMessage:not(:empty),#offlineHint {padding:10px 0}
+#movieMessage:not(:empty) {padding:10px 0}
 #controls #movieMessage.error {color:#ffadb6}
 #savedList {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));
@@ -436,7 +446,7 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 #emptyLibrary a {font-weight:550;text-decoration:none}
 #emptyLibrary a:hover {text-decoration:underline}
 #setup #deviceTools {background:#11141c}
-#setupHint {margin-top:12px}
+
 #setup .setupGrid {margin-top:18px}
 #setup fieldset:disabled {opacity:.6}
 #setup #fileInput {max-width:100%}
