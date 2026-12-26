@@ -1,4 +1,5 @@
 #include "web.h"
+#include "../ir/ir.h"
 #include "network.h"
 #include "library.h"
 #include "../leds/leds.h"
@@ -60,6 +61,22 @@ static void setup_routes() {
         req->send(out);
     });
     server.on("/settings",HTTP_POST,saveSettings);
+    server.on("/remote",HTTP_GET,[](AsyncWebServerRequest* req){
+        auto out=req->beginResponseStream("application/json");
+        out->addHeader("Cache-Control","no-store");
+        out->printf("{\"boot\":\"%s\",\"favorites\":%s}",bootId.c_str(),ir_snapshot().c_str());
+        req->send(out);
+    });
+    server.on("/remote",HTTP_POST,[](AsyncWebServerRequest* req){
+        if(webBusy() || networkChanging()) return req->send(409,"text/plain","Finish scanning or saving first.");
+        if(!req->hasHeader("X-Tree-Boot") || req->getHeader("X-Tree-Boot")->value()!=bootId)
+            return req->send(409,"text/plain","Controller restarted. Reload favorites.");
+        if(req->contentLength()>1024 || !req->hasParam("slots",true) || !req->hasParam("revision",true))
+            return req->send(400,"text/plain","Expected nine favorites.");
+        int result=ir_save(req->getParam("slots",true)->value(),req->getParam("revision",true)->value());
+        req->send(result,"text/plain",result==200?"Saved":result==409?"Favorites changed. Reload before saving.":
+                  result==422?"Choose animations saved on this tree.":"Could not verify the save in flash.");
+    });
 
     // ── Static files ──────────────────────────────────────────────────────────
     server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) {
@@ -92,6 +109,7 @@ static void setup_routes() {
             color.add(solid_color.r);color.add(solid_color.g);color.add(solid_color.b);
         }
         scheduler_status(doc);
+        doc["remote_revision"]=ir_revision();
         doc["brightness"]         = brightness;
         doc["speed"]              = playback_speed();
         if(current_effect==FX_PLANE) fx_plane_status(doc);
@@ -112,6 +130,7 @@ static void setup_routes() {
 
         String action = req->getParam("action")->value();
 
+        if(scan_is_running() && action!="power") return req->send(409,"text/plain","Stop the LED scan first.");
         if (action == "power") {
             scheduler_power();
         } else if(action=="pause") {
@@ -182,6 +201,7 @@ static void setup_routes() {
         String action = req->getParam("action")->value();
 
         if      (action == "start")  { scheduler_stop(); effects_set(FX_OFF); scan_start(); }
+        else if(!scan_is_running()) return req->send(action=="stop"?200:409,"text/plain","Scan is inactive");
         else if (action == "stop")   scan_stop();
         else if (action == "pause")  scan_pause();
         else if (action == "resume") scan_resume();

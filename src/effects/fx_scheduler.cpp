@@ -24,10 +24,22 @@ int position(const String& current,int direction) {
 uint32_t started=0,pausedAt=0;
 uint32_t queueTime() {return anim_is_paused()?pausedAt:millis();}
 String resumeName="Spiral";
+bool resumeAuto=false;
+std::vector<String> past,future;
+void remember(std::vector<String>& stack,const String& name) {
+    if(!name.length()) return;
+    if(stack.size()>=32) stack.erase(stack.begin());
+    stack.push_back(name);
+}
 
-const char* startFile(const String& name) {
+const char* startFile(const String& name,bool record=true) {
     if(scan_state()!=SCAN_IDLE) return "Stop the LED scan before playing";
+    const String previous=anim_now_playing();
     if(auto error=anim_start(animation_path(name),name)) return error;
+    if(record && name!=previous) {
+        remember(past,previous);
+        future.clear();
+    }
     resumeName=name;
     started=queueTime();
     return nullptr;
@@ -36,8 +48,16 @@ const char* startFile(const String& name) {
 bool advance(int direction) {
     if(scan_state()!=SCAN_IDLE) return false;
     refresh();
-    if(direction>0 && shuffled) direction=0;
     String current=anim_now_playing();
+    auto& stack=direction<0?past:future;
+    while(!stack.empty()) {
+        String candidate=stack.back();stack.pop_back();
+        if(candidate!=current && !startFile(candidate,false)) {
+            remember(direction<0?future:past,current);
+            return true;
+        }
+    }
+    if(direction>0 && shuffled) direction=0;
     int count=names.size();
     int pos=position(current,direction);
     // A bad file or missing LED map must not stall the loop or stop a good scene.
@@ -47,7 +67,12 @@ bool advance(int direction) {
         pos=(pos+direction+count)%count;
         String name=direction ? names[pos] : queue.take(names,current,roll);
         if(name==current && count>1) continue;
-        if(!startFile(name)) return true;
+        if(!startFile(name,direction>=0)) {
+            // With no older history, walk backward in catalog order, not back
+            // and forth between the same pair. Next retraces this path too.
+            if(direction<0) remember(future,current);
+            return true;
+        }
     }
     // Keep a lone playable scene running if every other file failed.
     return current.length() && !startFile(current);
@@ -56,7 +81,9 @@ bool advance(int direction) {
 
 const char* scheduler_play(const String& name) {
     std::lock_guard<std::mutex> guard(queueLock);
-    return startFile(name);
+    const char* error=startFile(name);
+    if(!error && shuffled) queue.consume(name);
+    return error;
 }
 bool scheduler_step(int direction) {
     std::lock_guard<std::mutex> guard(queueLock);
@@ -73,10 +100,15 @@ bool scheduler_pause(bool hold) {
 }
 void scheduler_power() {
     std::lock_guard<std::mutex> guard(queueLock);
-    running=false;
-    if(scan_state()!=SCAN_IDLE) {scan_stop();effects_set(FX_OFF);return;}
-    if(anim_is_playing() || current_effect!=FX_OFF) effects_set(FX_OFF);
-    else if(startFile(resumeName)) advance(1);
+    if(scan_state()!=SCAN_IDLE || anim_is_playing() || current_effect!=FX_OFF) {
+        resumeAuto=running;running=false;
+        if(scan_state()!=SCAN_IDLE) scan_stop();
+        effects_set(FX_OFF);
+    } else {
+        const bool ready=!startFile(resumeName,false) || advance(1);
+        running=ready && resumeAuto;
+        resumeAuto=false;
+    }
 }
 bool scheduler_start() {
     std::lock_guard<std::mutex> guard(queueLock);
@@ -97,9 +129,26 @@ void scheduler_library_changed() {
     std::lock_guard<std::mutex> guard(queueLock);
     dirty=true;
 }
+static void setShuffle(bool enabled) {
+    if(enabled!=shuffled) {
+        future.clear();
+        queue=Shuffle<String>{};
+        if(enabled) {
+            refresh();
+            String current=anim_now_playing();
+            queue.peek(names,current,roll);
+            queue.consume(current);
+        }
+    }
+    shuffled=enabled;
+}
 void scheduler_shuffle(bool enabled) {
     std::lock_guard<std::mutex> guard(queueLock);
-    shuffled=enabled;
+    setShuffle(enabled);
+}
+void scheduler_toggle_shuffle() {
+    std::lock_guard<std::mutex> guard(queueLock);
+    setShuffle(!shuffled);
 }
 void scheduler_duration(uint32_t seconds) {
     std::lock_guard<std::mutex> guard(queueLock);
@@ -111,7 +160,8 @@ void scheduler_status(JsonDocument& doc) {
     refresh();
     String current=anim_now_playing();
     String next;
-    if(!names.empty()) next=shuffled ? queue.peek(names,current,roll)
+    if(!future.empty()) next=future.back();
+    else if(!names.empty()) next=shuffled ? queue.peek(names,current,roll)
         : names[(position(current,1)+1)%names.size()];
     uint32_t elapsed=queueTime()-started;
     doc["paused"]=anim_is_paused();

@@ -1,6 +1,7 @@
 #include "scan.h"
 #include "../leds/leds.h"
 #include <FastLED.h>
+#include "../effects/effects.h"
 
 // ── State ─────────────────────────────────────────────────────────────────────
 static ScanState s_state      = SCAN_IDLE;
@@ -26,7 +27,7 @@ void scan_init() {
 }
 
 void scan_start() {
-    s_saved_brightness = FastLED.getBrightness();  // save current
+    s_saved_brightness = brightness;  // Ignore transient remote confirmation dips.
     FastLED.setBrightness(treeSettings.scanBrightness);
     s_state   = SCAN_RUNNING;
     s_current = 0;

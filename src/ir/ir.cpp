@@ -1,62 +1,125 @@
 #include <IRremote.hpp>
+#include <Preferences.h>
+#include <mutex>
 #include "ir.h"
-#include "../effects/effects.h"
+#include "buttons.h"
+#include "favorites.h"
 #include "../effects/fx_scheduler.h"
+#include "../anim/anim_player.h"
+#include "../scan/scan.h"
 
-static void handle_command(uint8_t command) {
-    // A manual solid color or OK exits autoplay.
-    bool manual_trigger = false;
+namespace {
+remote::Buttons buttons;
+remote::Favorites favorites;
+std::mutex favoriteLock;
+uint32_t revision=0;
+bool pulsing=false;
+uint32_t pulseStart=0;
 
-    switch (command) {
-        // ── Scheduler ─────────────────────────────────────────────────────────
-        case 0x0D:                                                          // #
-            if (scheduler_is_running()) {
-                scheduler_stop();
-            } else {
-                scheduler_start();
+// Called with favoriteLock held. Publish only a verified, complete record.
+bool commitFavorites(const remote::Favorites& next) {
+    if(next.names==favorites.names) return true;
+    const auto value=next.encode();
+    Preferences prefs;
+    if(value.empty() || !prefs.begin("tree-studio",false)) return false;
+    const bool ok=prefs.putString("favorites",value.c_str())==value.size() &&
+                  prefs.getString("favorites","")==value.c_str();
+    prefs.end();
+    if(ok){favorites=next;++revision;}
+    return ok;
+}
+
+void handle(remote::Action action,int slot) {
+    using namespace remote;
+    if(action!=Power && scan_is_running()) return;
+    switch(action) {
+        case Power: scheduler_power();break;
+        case Auto:
+            if(scheduler_is_running()) scheduler_stop();else scheduler_start();
+            break;
+        case ShuffleMode: scheduler_toggle_shuffle();break;
+        case Pause: scheduler_pause(!anim_is_paused());break;
+        case Restart: if(anim_is_playing()) scheduler_play(anim_now_playing());break;
+        case Previous: scheduler_step(-1);break;
+        case Next: scheduler_step(1);break;
+        case Brighter: effects_brightness_up();break;
+        case Dimmer: effects_brightness_down();break;
+        case NormalSpeed: set_playback_speed(1);break;
+        case Slower: case Faster: {
+            float rate=playback_speed()+(action==Faster?.1f:-.1f);
+            set_playback_speed(fminf(2.f,fmaxf(.25f,rate)));break;
+        }
+        case Recall: {
+            String name;
+            {std::lock_guard<std::mutex> lock(favoriteLock);name=favorites.names[slot].c_str();}
+            if(name.length()) {
+                if(auto error=scheduler_play(name)) Serial.printf("IR favorite %d: %s\n",slot+1,error);
             }
-            return;   // don't fall through to manual handling
-        
-        case 0x16:                                                          // STAR
-            scheduler_stop();
-            scheduler_power();
             break;
-        
-        case 0x18: effects_brightness_up();   break; // UP
-        case 0x52: effects_brightness_down(); break; // DOWN
-
-        case 0x08: scheduler_step(-1); break;  // LEFT
-        case 0x1C: manual_trigger = true; break;  // OK
-        case 0x5A: scheduler_step(1); break;  // RIGHT
-
-        case 0x45:  // 1
-            scheduler_play("Random Color");
-            break;
-        case 0x46: scheduler_play("Spiral");  break; // 2
-        case 0x47: scheduler_play("Rainbow"); break; // 3
-        case 0x44: scheduler_play("Twinkle"); break; // 4
-        case 0x40: scheduler_play("Wave");    break; // 5
-        case 0x43: manual_trigger = true; solid_color = CRGB::Purple;   effects_set(FX_SOLID); break; // 6
-        case 0x07: manual_trigger = true; solid_color = CRGB(255,100,0); effects_set(FX_SOLID); break; // 7
-        case 0x15: manual_trigger = true; solid_color = CRGB(220,20,60); effects_set(FX_SOLID); break; // 8
-        case 0x09: manual_trigger = true; solid_color = CRGB::Cyan;     effects_set(FX_SOLID); break; // 9
-        default:
-            Serial.printf("IR: Unknown 0x%02X\n", command);
+        }
+        case Assign: {
+            const String current=anim_now_playing();
+            if(!current.length()) return;
+            std::lock_guard<std::mutex> lock(favoriteLock);
+            auto next=favorites;next.names[slot]=current.c_str();
+            if(!commitFavorites(next)){Serial.println("IR favorite save failed");return;}
+            // Brief brightness dip, without altering the animation or its clock.
+            pulseStart=millis();pulsing=true;
+            FastLED.setBrightness(brightness/4);
+            Serial.printf("IR favorite %d: %s\n",slot+1,current.c_str());break;
+        }
+        case None: break;
     }
+}
+}
 
-    if (manual_trigger) scheduler_stop();
+uint32_t ir_revision() {
+    std::lock_guard<std::mutex> lock(favoriteLock);
+    return revision;
+}
+String ir_snapshot() {
+    std::lock_guard<std::mutex> lock(favoriteLock);
+    return String("{\"revision\":")+revision+",\"slots\":"+favorites.encode().c_str()+"}";
+}
+int ir_save(const String& payload,const String& expected) {
+    remote::Favorites next;
+    if(!next.decode(payload.c_str())) return 422;
+    std::lock_guard<std::mutex> lock(favoriteLock);
+    if(expected!=String(revision)) return 409;
+    for(size_t i=0;i<next.names.size();i++) {
+        const auto& name=next.names[i];
+        if(!name.empty() && name!=favorites.names[i] && !LittleFS.exists(animation_path(name.c_str()))) return 422;
+    }
+    return commitFavorites(next)?200:507;
 }
 
 void ir_init() {
+    Preferences prefs;
+    if(prefs.begin("tree-studio",true)) {
+        if(prefs.isKey("favorites") && !favorites.decode(prefs.getString("favorites","").c_str()))
+            Serial.println("Invalid favorites; using defaults");
+        prefs.end();
+    }
     IrReceiver.begin(IR_RX_PIN, ENABLE_LED_FEEDBACK);
     Serial.println("IR receiver ready");
 }
 
 void ir_tick() {
-    if (!IrReceiver.decode()) return;
-    if (!(IrReceiver.decodedIRData.flags & IRDATA_FLAGS_IS_REPEAT)) {
-        Serial.printf("IR: 0x%02X\n", IrReceiver.decodedIRData.command);
-        handle_command(IrReceiver.decodedIRData.command);
+    const uint32_t now=millis();
+    if(pulsing && (scan_is_running() || now-pulseStart>=180)) {
+        if(!scan_is_running()) FastLED.setBrightness(brightness);
+        pulsing=false;
     }
-    IrReceiver.resume();
+    if(IrReceiver.decode()) {
+        const auto& data=IrReceiver.decodedIRData;
+        const int code=data.command;
+        const bool repeat=data.flags & IRDATA_FLAGS_IS_REPEAT;
+        const bool valid=data.protocol!=UNKNOWN && !(data.flags & IRDATA_FLAGS_WAS_OVERFLOW);
+        IrReceiver.resume();
+        if(valid) {
+            if(!repeat) Serial.printf("IR: 0x%02X\n",code);
+            buttons.receive(now,code,repeat,scan_is_running(),handle);
+        }
+    }
+    buttons.tick(now,scan_is_running(),handle);
 }

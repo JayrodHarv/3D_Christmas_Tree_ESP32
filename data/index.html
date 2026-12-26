@@ -145,12 +145,33 @@
   </main>
   <main id="setup" hidden>
     <div class="labBar">
-      <div class="labRow" id="labTabs"><button id="page-treeConfig" data-page="treeConfig" aria-pressed="true">Tree Config</button><button id="page-acquire" data-page="acquire">Scanner</button><button id="page-review" data-page="review">Coordinates</button><button id="page-deviceTools" data-page="deviceTools">Diagnostics</button></div>
+      <div class="labRow" id="labTabs"><button id="page-treeConfig" data-page="treeConfig" aria-pressed="true">Tree Config</button><button id="page-remotePanel" data-page="remotePanel" aria-pressed="false">IR Remote</button><button id="page-acquire" data-page="acquire">Scanner</button><button id="page-review" data-page="review">Coordinates</button><button id="page-deviceTools" data-page="deviceTools">Diagnostics</button></div>
       <div class="labRow"><button id="resetScan">New</button><button id="openScan">Open JSON</button><button id="saveScan">Save project</button></div>
     </div>
     <input type="file" hidden id="scanFile" accept=".json"><input type="file" hidden id="calFile" accept=".json">
     <input type="file" hidden id="sideFiles" multiple accept="image/*"><input type="file" hidden id="folderFiles" webkitdirectory multiple>
     <div class="labBar labNotice"><span role="status" id="labStatus">Set up a new tree or open an existing scan project or LED map.</span><button hidden id="cancelWork">Pause</button></div>
+    <div id="remotePanel" class="labGrid" hidden>
+      <section class="labCard">
+        <div class="line"><h2>Animation favorites</h2><button id="reloadRemote" disabled>Reload</button></div>
+        <small>Choose a saved animation for each number, or hold a number for 2 seconds while it plays. The lights dip briefly to confirm.</small>
+        <div id="remoteSlots"></div>
+        <div class="labRow"><button id="saveRemote" class="labPrimary" disabled>Save favorites</button><small id="remoteMessage" role="status"></small></div>
+      </section>
+      <section class="labCard">
+        <h2>Remote guide</h2>
+        <table><thead><tr><th>Button</th><th>Tap</th><th>Hold</th></tr></thead><tbody>
+          <tr><th>1–9</th><td>Play favorite</td><td>Assign favorite</td></tr>
+          <tr><th>✱</th><td>Power</td><td>—</td></tr>
+          <tr><th>0</th><td>Shuffle</td><td>Reset to 1×</td></tr>
+          <tr><th>#</th><td>Autoplay</td><td>—</td></tr>
+          <tr><th>▲ ▼</th><td>Brightness</td><td>Keep adjusting</td></tr>
+          <tr><th>◀ ▶</th><td>Previous / next</td><td>Slower / faster</td></tr>
+          <tr><th>OK</th><td>Pause / resume</td><td>Restart</td></tr>
+        </tbody></table>
+        <small>During a scan, only power works. It ends the scan and turns off the lights.</small>
+      </section>
+    </div>
     <div id="treeConfig" class="labGrid">
       <section class="labCard">
         <div class="line"><h2>LED strand</h2><small>Project settings</small></div>

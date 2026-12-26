@@ -299,6 +299,7 @@ async function fetchStatus() {
 
 function updateUI(data) {
   NUM_LEDS = data.num_leds;
+  if(Number.isInteger(data.remote_revision)) document.dispatchEvent(new CustomEvent('remote-revision',{detail:data.remote_revision}));
   const wifi=document.getElementById('changeWifi');
   if(!wifi.dataset.switching && typeof data.setup_ap==='boolean') {
     wifi.disabled=false;wifi.dataset.mode=data.setup_ap?'ap':'home';wifi.dataset.ssid=data.setup_ssid;
@@ -1822,6 +1823,8 @@ function createScanner(preview) {
   function page(id) {
     for(const b of $('labTabs').children){const selected=b.dataset.page===id;$(b.dataset.page).hidden=!selected;b.setAttribute('aria-pressed',selected);}
     if(id!=='acquire') closeCamera();
+    $('resetScan').parentElement.hidden=$('labStatus').parentElement.hidden=id==='remotePanel';
+    if(id==='remotePanel'&&!remoteDirty) refreshRemote();
     if(id==='treeConfig') configSummary();
     if(id==='review') review();
     if(id==='deviceTools'&&!offline) fetchScanStatus();
@@ -1937,10 +1940,63 @@ function createScanner(preview) {
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),options.body?20000:5000);
     try {
       const res=await fetch(path,{...options,cache:'no-store',signal:abort.signal});
-      if(!res.ok)throw Error(path==='/settings'&&options.method?(await res.text()).slice(0,180):'Request failed: '+path+' ('+res.status+')');
+      if(!res.ok)throw Error((path==='/settings'||path==='/remote')&&options.method?(await res.text()).slice(0,180):'Request failed: '+path+' ('+res.status+')');
       return options.method||path.includes('/cmd')?await res.text():await res.json();
     }finally{clearTimeout(timer);}
   }
+  const slots=$('remoteSlots'),saveRemote=$('saveRemote'),reloadRemote=$('reloadRemote');
+  const remoteMessage=text=>setText('remoteMessage',text);
+  let remoteRecord=null,remoteBusy=false,remoteDirty=false,remoteConflict=false;
+  const choices=()=>Array.from(slots.querySelectorAll('select'),s=>s.value);
+  function remoteControls() {
+    slots.inert=remoteBusy;
+    reloadRemote.disabled=offline||remoteBusy;
+    saveRemote.disabled=offline||remoteBusy||remoteConflict||!remoteRecord||!remoteDirty;
+  }
+  function drawSlots(names,values) {
+    slots.replaceChildren();
+    values.forEach((value,i)=>{
+      const label=document.createElement('label'),number=document.createElement('b'),select=document.createElement('select');
+      number.textContent=i+1;select.setAttribute('aria-label','Favorite '+(i+1));
+      select.add(new Option('Unassigned',''));
+      for(const name of names) select.add(new Option(name,name));
+      if(value&&!names.includes(value)) select.add(new Option(value+' (missing)',value));
+      select.value=value;select.disabled=offline;
+      label.append(number,select);slots.append(label);
+    });
+  }
+  async function refreshRemote(save=false) {
+    if(remoteBusy)return;
+    if(offline){drawSlots([],Array(9).fill(''));remoteMessage('Open Tree Studio on the tree to assign favorites.');return;}
+    remoteBusy=true;remoteControls();remoteMessage(save?'Saving…':'Reading favorites…');
+    try {
+      const wanted=choices();
+      if(save){
+        const body=new URLSearchParams({revision:remoteRecord.favorites.revision,slots:JSON.stringify(wanted)});
+        await request('/remote',{method:'POST',headers:{'X-Tree-Boot':remoteRecord.boot},body});
+      }
+      const record=await request('/remote');
+      const values=record.favorites.slots;
+      check(values.length===9,'Expected nine favorites.');
+      if(save)check(record.boot===remoteRecord.boot && same(wanted,values),'Assignments changed. Reload favorites.');
+      const {names}=await request('/animations');
+      drawSlots(names,values);remoteRecord=record;remoteDirty=remoteConflict=false;
+      remoteMessage(save?'Favorites saved.':'');
+    }catch(e){remoteMessage(e.message);}
+    finally{remoteBusy=false;remoteControls();}
+  }
+  slots.onchange=()=>{
+    remoteDirty=!same(choices(),remoteRecord.favorites.slots);
+    if(!remoteConflict)remoteMessage(remoteDirty?'Unsaved changes':'');
+    remoteControls();
+  };
+  saveRemote.onclick=()=>refreshRemote(true);
+  reloadRemote.onclick=()=>{if(!remoteDirty||confirm('Discard unsaved favorite changes?'))refreshRemote();};
+  document.addEventListener('remote-revision',e=>{
+    if($('setup').hidden||$('remotePanel').hidden||remoteBusy||!remoteRecord||remoteRecord.favorites.revision===e.detail)return;
+    if(remoteDirty){remoteConflict=true;remoteControls();remoteMessage('A remote assignment changed. Reload before saving.');}
+    else refreshRemote();
+  });
   const command=action=>request('/scan/cmd?action='+action);
   async function stop() {
     if(!owned) return;

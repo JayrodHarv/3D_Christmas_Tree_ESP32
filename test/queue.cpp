@@ -20,7 +20,12 @@ int main() {
         }
         assert(seen==std::set<Name>(pool.begin(),pool.end()));
     }
-    queue.take(pool,current,roll);
+    Name chosen=queue.peek(pool,current,roll);
+    queue.consume(chosen);
+    for(size_t i=1;i<pool.size();++i) {
+        Name next=queue.take(pool,current,roll);
+        assert(next!=chosen);current=next;
+    }
     assert(queue.take({"New"},current,roll)=="New");
     assert(queue.take({},current,roll).empty());
 }

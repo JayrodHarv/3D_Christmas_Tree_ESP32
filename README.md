@@ -58,7 +58,7 @@ PlatformIO automatically handles these, but the main dependencies are:
 ### Hardware Assembly
 
 1. Connect WS2812B LED strip to ESP32 GPIO pin (default: GPIO 5)
-2. Connect IR receiver to ESP32 IR pin (default: GPIO 35)
+2. Connect IR receiver to ESP32 IR pin (default: GPIO 15)
 3. Power ESP32 from appropriate supply (usually USB or 5V supply)
 
 ## QUICK START
@@ -245,13 +245,23 @@ Playback routes: `GET /cmd?action=pause&value=1` (0 resumes), `GET /cmd?action=p
 
 ### IR Remote Control
 
-Standard IR remote commands:
-- **Power button**: Toggle on/off
-- **Channel +/-**: Cycle through animations
-- **Volume +/-**: Increase/decrease brightness
-- **Numbers 0-9**: Direct animation selection
+The 17-key remote controls the same ESP32 queue as the web app, even with Wi-Fi disconnected. Tree Studio follows changes on its next status poll. Power toggles LED output, not the ESP32 supply.
 
-(Specific IR codes can be configured in `src/ir/ir.h`)
+| Key | Tap | Hold |
+|---|---|---|
+| 1–9 | Play a favorite | Assign the playing animation (2 seconds) |
+| `*` | Power off / restart last animation and restore autoplay | — |
+| `0` | Toggle shuffle | Reset speed to 1× |
+| `#` | Toggle autoplay | — |
+| Up / Down | Brightness by the Tree Config step | Keep adjusting |
+| Left / Right | Previous / next | Slower / faster in 0.1× steps (0.25–2×) |
+| OK | Pause / resume the animation and autoplay clock | Restart the animation |
+
+Holds other than assignment start at about 600 ms. Dual-purpose taps fire on release. Previous uses up to 32 recent selections, including during shuffle; Next retraces those steps before returning to the queue. Selecting a favorite resets the autoplay countdown without disabling autoplay. During LED scans and diagnostics only power is accepted; it ends the scan.
+
+Open **Setup → IR Remote** on the tree to assign saved names to numbers, clear slots, or reload assignments. **Save favorites** writes to nonvolatile storage without rebooting. A successful remote assignment briefly dims the lights. Missing names stay assigned but do not interrupt playback. The initial assignments are Random Color, Spiral, Rainbow, Twinkle, Wave, Plane, Spectrum, Solid, and unassigned.
+
+Codes are in `src/ir/buttons.h`. The expected 0 command is `0x19`; check the USB serial log at 115200 baud if your remote differs. Install both firmware and web assets for this feature. Back up the LED map and animations before replacing LittleFS.
 
 ## DEPENDENCIES
 

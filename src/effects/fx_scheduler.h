@@ -12,6 +12,7 @@ void scheduler_tick();
 bool scheduler_is_running();
 void scheduler_status(JsonDocument& doc);
 void scheduler_shuffle(bool enabled);
+void scheduler_toggle_shuffle();
 void scheduler_duration(uint32_t seconds);
 void scheduler_library_changed();
 void scheduler_power();

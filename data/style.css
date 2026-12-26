@@ -509,6 +509,15 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 .labGrid {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr);gap:14px;margin-bottom:14px}
 .labCard {padding:18px;background:#151821;border-radius:15px;border:1px solid var(--border);min-width:0}
 .labGrid .labCard {display:flex;flex-direction:column;gap:13px}
+#remotePanel {align-items:start}
+#remoteSlots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+#remoteSlots b {display:inline-grid;place-items:center;background:#2c263e;color:var(--accent);width:24px;height:24px;border-radius:7px}
+#remotePanel table {border-collapse:collapse;font-size:13px;text-align:left}
+#remotePanel th,#remotePanel td {padding:10px 4px;border-bottom:1px solid var(--border)}
+#remotePanel th {color:var(--accent);white-space:nowrap}
+#remotePanel small {line-height:1.5}
+#remoteMessage {flex:1;min-width:140px}
+@media(max-width:580px){#remoteSlots {grid-template-columns:1fr;gap:6px}#setup #remoteSlots label {display:flex;align-items:center;gap:12px}#setup #remoteSlots select {flex:1;min-width:0}}
 #setup .labCard button,#setup .labBar button {min-height:36px;font-size:13px;border-radius:8px;padding:7px 10px}
 #setup .labPrimary,#setup #labTabs [aria-pressed=true]{color:#130e22;background:var(--accent);border-color:transparent;font-weight:650}
 #setup .labPrimary:hover:not(:disabled),#setup #labTabs [aria-pressed=true]:hover {background:#ccbfff}
