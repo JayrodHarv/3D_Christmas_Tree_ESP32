@@ -52,7 +52,7 @@ Each track pairs an object definition with its list of keyframes.
 
 ### Motion
 
-See [Random Plane Scan](random_plane_scan.json) for a complete track. No LED indices, coordinates or rendered frames are stored in a motion rule. Tracks without `motion` retain their original playback behavior.
+See [Random Plane Scan](animations/random_plane_scan.json) for a complete track. No LED indices, coordinates or rendered frames are stored in a motion rule. Tracks without `motion` retain their original playback behavior.
 
 - `period` (0.05–3600 seconds) is one active pass. The object then fades for `trail` (0–30 seconds) and stays hidden for `gap` (0–3600 seconds). `loop` is `repeat`, `pingpong` (reverse local time on alternating passes), or `once` (hide after the fade). Each object uses elapsed playback time independently of the project timeline wrap.
 - `seed` is an integer from 0 to 2147483647. Optional `fresh: true` mixes in a playback seed on start. Random selections depend on time and property, not frame rate or LED count.

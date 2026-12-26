@@ -1,0 +1,526 @@
+{
+  "name": "color_bloom",
+  "duration": 12,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Base"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.48,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 0
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Jade"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                219,
+                172
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 1.55,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0.44,
+              "falloff": 0.045
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                219,
+                172
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2.7,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.03,
+              "falloff": 0.04
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                219,
+                172
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 3,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.46,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                219,
+                172
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Rose"
+      },
+      "keyframes": [
+        {
+          "time": 2.99,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                48,
+                92
+              ]
+            },
+            "visible": false,
+            "layer": 2
+          }
+        },
+        {
+          "time": 3,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                48,
+                92
+              ]
+            },
+            "visible": true,
+            "layer": 2
+          }
+        },
+        {
+          "time": 4.55,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0.44,
+              "falloff": 0.045
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                48,
+                92
+              ]
+            },
+            "visible": true,
+            "layer": 2
+          }
+        },
+        {
+          "time": 5.7,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.03,
+              "falloff": 0.04
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                48,
+                92
+              ]
+            },
+            "visible": true,
+            "layer": 2
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.46,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                48,
+                92
+              ]
+            },
+            "visible": true,
+            "layer": 2
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Amber"
+      },
+      "keyframes": [
+        {
+          "time": 5.99,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                172,
+                17
+              ]
+            },
+            "visible": false,
+            "layer": 3
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                172,
+                17
+              ]
+            },
+            "visible": true,
+            "layer": 3
+          }
+        },
+        {
+          "time": 7.55,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0.44,
+              "falloff": 0.045
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                172,
+                17
+              ]
+            },
+            "visible": true,
+            "layer": 3
+          }
+        },
+        {
+          "time": 8.7,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.03,
+              "falloff": 0.04
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                172,
+                17
+              ]
+            },
+            "visible": true,
+            "layer": 3
+          }
+        },
+        {
+          "time": 9,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.46,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                172,
+                17
+              ]
+            },
+            "visible": true,
+            "layer": 3
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Cobalt"
+      },
+      "keyframes": [
+        {
+          "time": 8.99,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": false,
+            "layer": 4
+          }
+        },
+        {
+          "time": 9,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0,
+              "falloff": 0.001
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 4
+          }
+        },
+        {
+          "time": 10.55,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 0.44,
+              "falloff": 0.045
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 4
+          }
+        },
+        {
+          "time": 11.7,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.03,
+              "falloff": 0.04
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 4
+          }
+        },
+        {
+          "time": 12,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.46,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                53,
+                64,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 4
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,10 +10,11 @@ struct LedCoord {
 };
 
 // ── Globals shared across modules ─────────────────────────────────────────────
-extern CRGB      leds[NUM_LEDS];
-extern LedCoord  coords[NUM_LEDS];
+extern CRGB      leds[MAX_TREE_LEDS];
+extern LedCoord  coords[MAX_TREE_LEDS];
 extern int       coord_count;
 extern bool      coords_loaded;
+extern bool      coords_stored;
 
 // ── API ───────────────────────────────────────────────────────────────────────
 void leds_init();

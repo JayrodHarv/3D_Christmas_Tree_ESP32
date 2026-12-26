@@ -6,7 +6,7 @@ void fx_twinkle_run(float phase) {
     steps+=playback_speed();
     while(steps>=1) {
         steps-=1;
-        fadeToBlackBy(leds, NUM_LEDS, 20);
-        leds[random16(NUM_LEDS)] = ColorFromPalette(RainbowColors_p, random8());
+        fadeToBlackBy(leds, treeSettings.ledCount, 20);
+        leds[random16(treeSettings.ledCount)] = ColorFromPalette(RainbowColors_p, random8());
     }
 }

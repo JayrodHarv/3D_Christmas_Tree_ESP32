@@ -1,0 +1,96 @@
+{
+  "name": "solstice",
+  "duration": 8,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Base"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.48,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                175,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 0
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Tangerine hemisphere"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "yaw_deg": -172.7,
+              "pitch_deg": 90,
+              "thickness": 1.5
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                81,
+                5
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 8,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "yaw_deg": 187.3,
+              "pitch_deg": 90,
+              "thickness": 1.5
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                255,
+                81,
+                5
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    }
+  ]
+}

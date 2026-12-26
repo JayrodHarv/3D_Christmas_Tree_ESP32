@@ -5,4 +5,7 @@
 #include <WiFi.h>
 #include "config.h"
 
-void web_init();   // starts AP + web server
+bool controllerRestartDue();
+bool controllerRestartPending();
+bool webBusy();
+void web_init();

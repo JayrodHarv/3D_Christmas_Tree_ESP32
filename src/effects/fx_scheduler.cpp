@@ -8,7 +8,7 @@ namespace {
 std::mutex queueLock;
 Shuffle<String> queue;
 bool running=false,shuffled=false,dirty=true;
-uint32_t intervalMs=SCHEDULE_DURATION_MS;
+uint32_t intervalMs=0; // Initialized after reading NVS.
 std::vector<String> names;
 
 // Do not scan LittleFS on every status poll. Saves invalidate the catalog.

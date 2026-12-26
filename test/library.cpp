@@ -6,7 +6,7 @@
 int main() {
     using namespace animation_file;
     assert(validName("Winter lights-1_2"));
-    std::ifstream sweep("random_plane_scan.json");assert(validProject(sweep));
+    std::ifstream sweep("animations/random_plane_scan.json");assert(validProject(sweep));
     std::istringstream invalidMotion(R"({"duration":2,"tracks":[{"obj":{"shape":"plane"},"motion":{"period":0}}]})");
     assert(!validProject(invalidMotion));
     std::istringstream good(R"({"duration":5,"tracks":[],"background":"Plane"})");
@@ -15,7 +15,7 @@ int main() {
     for (auto name : {"", "../anim", "x/y", "x.json", " bad", "bad ", "anim?", "abcdefghijklmnopqrstuvwxyz123456789"})
         assert(!validName(name));
     for (auto name : {"vertical_scan", "spinning_plane", "spheres", "candy_cane_swirl", "plane&sphere"}) {
-        std::ifstream f(std::string(name)+".json");
+        std::ifstream f(std::string("animations/")+name+".json");
         assert(validProject(f));
     }
     for (auto text : {"{}", "{\"duration\":1,\"tracks\":{}}", "{\"duration\":0,\"tracks\":[]}", "{\"duration\":2,\"tracks\":[]}extra", "{\"duration\":1,\"tracks\":[{}]}"}) {

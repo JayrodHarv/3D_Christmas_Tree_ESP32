@@ -18,7 +18,7 @@ void set_playback_speed(float speed) { speedPercent.store(unsigned(lroundf(speed
 // ── State ─────────────────────────────────────────────────────────────────────
 Effect  current_effect = FX_SPIRAL;
 CRGB    solid_color    = CRGB::White;
-uint8_t brightness     = DEFAULT_BRIGHTNESS;
+uint8_t brightness = 0;
 float   phase          = 0.0f;
 
 // ── Effect name table — keep in sync with enum order ─────────────────────────
@@ -35,7 +35,7 @@ static const char* EFFECT_NAMES[] = {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 void effects_init() {
-    brightness = DEFAULT_BRIGHTNESS;
+    brightness = treeSettings.brightness;
     FastLED.setBrightness(brightness);
 }
 
@@ -54,13 +54,13 @@ void effects_prepare(Effect fx) {
 }
 
 void effects_brightness_up() {
-    brightness = min(BRIGHTNESS_MAX, brightness + BRIGHTNESS_STEP);
+    brightness = min(BRIGHTNESS_MAX, brightness + treeSettings.step);
     FastLED.setBrightness(brightness);
     Serial.printf("Brightness: %d\n", brightness);
 }
 
 void effects_brightness_down() {
-    brightness = max(BRIGHTNESS_MIN, brightness - BRIGHTNESS_STEP);
+    brightness = max(BRIGHTNESS_MIN, brightness - treeSettings.step);
     FastLED.setBrightness(brightness);
     Serial.printf("Brightness: %d\n", brightness);
 }
@@ -78,7 +78,7 @@ void effects_render(float delta) {
         case FX_TWINKLE:  fx_twinkle_run(phase);  break;
         case FX_WAVE:     fx_wave_run(delta);      break;
         case FX_PLANE:    fx_plane_run(phase,delta);     break;
-        case FX_SOLID:    fill_solid(leds, NUM_LEDS, solid_color); break;
+        case FX_SOLID:    fill_solid(leds, treeSettings.ledCount, solid_color); break;
         case FX_OFF:      FastLED.clear();         break;
         default: break;
     }
@@ -89,6 +89,6 @@ void effects_render(float delta) {
 }
 
 void effects_run() {
-    effects_render(playback_speed()/ANIMATION_FPS);
+    effects_render(playback_speed()/treeSettings.fps);
     FastLED.show();
 }

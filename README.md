@@ -22,7 +22,7 @@ This project enables an ESP32 to display 3D animations on individually addressab
 - **[LED Control](#led-control)**: Display 3D animations on your tree with seamless animation switching
 - **[Web Interface](#web-interface)**: Real-time control, LED coordinate upload and local animation editing
 - **[IR Remote Control](#ir-remote-control)**: Control animations with a standard IR remote
-- **[Tree Scanning](#step-1-scan-tree-coordinates)**: Automatic 3D coordinate detection using OpenCV
+- **[Tree Scanning](#step-1-scan-tree-coordinates)**: Browser-based capture, photo import, 3D reconstruction and coordinate editing
 - **[Animation Editor](#step-2-create-animations)**: Professional GUI for creating complex 3D animations with keyframes
 
 ## TECH STACK
@@ -71,15 +71,50 @@ For the fastest setup with an existing LED coordinate file:
    platformio run -e esp32dev --target upload
    ```
 
-2. **Run the web interface**: Open `http://<ESP32_IP>:80` in your browser
+2. **Set up Wi-Fi**: See [first connection](#first-connection) below. Once paired, open `http://tree.local/` while on your home Wi-Fi.
 
 3. **Create animations offline**: Open `data/index.html` directly in a browser. No build, server, Python, or internet connection is needed for the Animator.
+
+### First connection
+
+1. Install the firmware and the updated web files. **Back up coordinates and animations before `uploadfs`**: a whole LittleFS image replaces them. Wi-Fi configuration is stored separately in NVS.
+2. On first boot, open `pio device monitor -b 115200` and press EN/Reset if necessary. Note the **Setup password** printed over USB and keep it for later. It is generated per controller, not the old shared password. Join **ChristmasTree** with it. If the sign-in screen does not appear, open **http://192.168.4.1/** in a regular browser. The portal is embedded in the firmware. `/studio` opens the standalone controller without provisioning.
+3. Enter the exact SSID and passphrase of a trusted 2.4 GHz personal network (SSID 1–32 bytes, password 8–63 bytes). The tree closes the AP **before** joining, so losing the setup connection is expected. Rejoin the home network on your phone or computer. Open **http://tree.local/** or use the IP shown on serial or the router if mDNS is unavailable. Client isolation can prevent local access.
+4. Only a connection with an assigned address replaces the saved network. The tree retries on startup and link loss. If neither of two 12-second attempts succeeds, **ChristmasTree** returns. Reconnect to it and enter another network or select **Retry saved network**. The portal remains available until you make a choice or reboot. Booting again tries the last working credentials.
+5. To switch, select **Setup → Tree Config → Change Wi-Fi**, confirm, then join **ChristmasTree** and repeat step 3. Complete any upload or scan first. If Wi-Fi failed during a scan, use `/studio` → Setup → Diagnostics → Stop before provisioning. No dual AP/station mode is used.
+
+The portal uses HTTP on the password-protected setup network; home credentials are not logged or returned by the UI. NVS is not encrypted by this project. Only use trusted networks: Studio has no account-based access control. HTTP camera restrictions are unchanged.
 
 ## USAGE GUIDE
 
 ### Step 1: Scan Tree Coordinates
 
 If you're setting up a new tree, you need to map the 3D coordinates of all LEDs.
+
+#### Tree Studio (no Python required)
+
+Start in **Setup → Tree Config**. Set the LED count, maximum strand spacing in millimeters, rotation direction and LED settle time. The scan plan shows the expected frame count and compares the project with the last LED count reported by the controller. Changing a field only edits the draft. **Save to controller & restart** writes the device settings; **Save project** only downloads a scan file. Once a scan or map contains data, save it and choose **New** to change the LED count. A plain coordinate export contains only positions.
+
+#### Persistent ESP32 settings
+
+Install both updated firmware and web assets once. From the web page served by the tree, choose **Setup → Tree Config**. **Read tree** loads the active settings (preserving the count of an existing project). **Save to controller & restart** applies the project count, strand spacing, rotation, LED settle time, startup brightness, remote step, target FPS, default autoplay duration, scan brightness and diagnostic step interval. A 0 ms diagnostic interval means manual stepping. Live brightness and autoplay adjustments in Controls are temporary. GPIO pins and chipset remain build-time options. Wi-Fi is configured through the separate setup portal.
+
+The controller validates and reads back one versioned JSON record in ESP32 Preferences (NVS namespace `tree-studio`, key `settings`). It is separate from LittleFS and survives ordinary restarts and website updates. Missing or invalid records use defaults. A full flash erase removes it. Saving interrupts playback; rejoin the tree Wi-Fi if necessary. The browser checks the new boot ID and settings. Do not restart during a scan or upload. Only allow trusted users onto the tree network: like the other controls, the settings API is not a login-protected service.
+
+This build accepts **1–1024** physical LEDs (`MAX_TREE_LEDS` reserves fixed buffers). The actual frame rate is limited by strand transfer time and scene complexity. Match your power supply and wiring to the load. A stored map with a different LED count is preserved but not used; restore the old count or install a matching map. Changing the length does not rewrite animation files.
+
+Continue to **Setup → Scanner**. The existing HTTP server is unchanged: browsers normally block camera access on a plain HTTP LAN address. If **Enable camera** is unavailable, use photo import. Opening `data/index.html#setup` directly works for offline processing, map editing and preview, but cannot control LEDs. A synchronized live scan requires both camera permission and access to the tree's existing same-origin API.
+
+1. Keep the camera fixed, level and aimed at the rotation axis. Use one resolution and zoom. Enter the lens-to-axis distance in **millimeters** and horizontal FOV, or load a matching calibration JSON (`K` and optional `distCoeffs` in OpenCV order). Choose the rotation direction, using the existing Python convention by default. Count comes from the controller; set it manually before importing offline.
+2. **Live:** enable the camera, test a visible LED and adjust the brightness threshold or crop. Start with Front. The app stops playback, optionally takes a dark reference, pauses the controller's automatic stepping, and checks the LED index before and after each frame. Rotate 90° between sides and select the next view. Keep the page visible. Pause retains measurements; Resume skips captured frames. Retry missing lights with **Rescan LED** on the appropriate side. If communication fails, check **Diagnostics → Stop** before continuing. The current firmware has no scan-session timeout.
+3. **Photos:** import the folder containing `front`, `right`, `back`, `left`, or select one side and import numbered JPEG/PNG images (`led_0000.jpg` etc.). The numeric suffix is the zero-based physical index. Use a dark background; imported images do not have a lights-off reference. A missing file is not reindexed. Importing can be resumed by reselecting the folder and skipping existing measurements.
+4. **Save project** downloads the measurements and edits, not photographs. Reopen with **Open JSON**. Nothing is saved automatically across reloads. Where supported, **Camera options → Choose photo folder** also archives live frames locally as PNGs. The browser worker detects lights and solves the 3D geometry; no camera frames are sent to the ESP32.
+5. **Triangulate & review** needs at least two usable rays per LED; use four views for better reliability. Inspect reprojection errors, weak detections and strand gaps. Coordinates are centered in X/Y, with the lowest measured Z at zero. Compare Raw, Suggested and Final. Accept proposed repairs, interpolate an individual gap, or set XYZ manually. Missing end points need measurements or manual input. Recalculating replaces the map, so save edits first.
+6. **Setup → Coordinates** also opens existing LED JSON without scanning. **Preview in Animator** tests Final without writing to the tree. **Export JSON** saves an ordered `leds` array. **Apply to tree** requires a complete map matching the device count. Confirm the backup download before proceeding. The existing upload writes directly, not atomically; keep power and Wi-Fi stable. Tree Studio verifies the stored file and active coordinate count afterward.
+
+Run `node test/scanner.js` from the project root for detection, triangulation and correction checks.
+
+#### Legacy Python workflow
 
 **Equipment needed:**
 - Camera (gphoto2-compatible, or USB/OpenCV)
@@ -124,11 +159,11 @@ python coordinate_corrector.py \
     --max_passes 5
 ```
 
-**Result**: `coords.json` contains all LED coordinates in normalized -1..1 space
+**Result**: `coords.json` contains centered LED coordinates in millimeters; playback normalizes the map.
 
 ### Step 2: Create Animations
 
-Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `candy_cane_swirl.json`. Press **Space** to preview it. The original `python tree_animator.py` editor remains available.
+Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/candy_cane_swirl.json`. Press **Space** to preview it. The original `python tree_animator.py` editor remains available.
 
 1. Choose **New**, **Import JSON**, or a saved project in **Library**. You can also drop a project or LED map on the editor. **Import LEDs** changes the preview map only.
 2. **Add object** creates a sphere, plane, cone or spiral. Select it in **Objects** or click a lit LED. Click the same LED again to cycle through overlapping objects, highest layer first. The checkmark, viewport label and highlighted timeline row identify the selection. Drag to orbit, right-drag to pan and scroll to zoom.
@@ -144,7 +179,7 @@ Open **Animator → Library → Examples → Random Plane Scan**, select **Sweep
 - A fixed seed lets you scrub back to the same result. Select **Playback → New each start** for a different sequence on each playback in Controls or on the tree. The editor stays repeatable.
 - Preview with **Import LEDs** or **Tree LEDs**. The animation saves rules, not LED positions or frames. Each physical tree still needs its own coordinate map and sufficient firmware LED capacity.
 
-Use the web editor and matching firmware for motion projects. The older Python editor does not implement the rules. See [the example file](random_plane_scan.json) and [motion format](Tree_Animation_Format_Specification.md#motion).
+Use the web editor and matching firmware for motion projects. The older Python editor does not implement the rules. See [the example file](animations/random_plane_scan.json) and [motion format](Tree_Animation_Format_Specification.md#motion).
 
 #### Where work is saved
 
@@ -165,9 +200,8 @@ Rendering and editing run in the browser. No CDN or build is needed to edit offl
 
 Edit `src/config.h`:
 ```cpp
-#define LED_PIN 5              // GPIO pin for LED data
-#define NUM_LEDS 550           // Total number of LEDs
-#define IR_RECEIVER_PIN 35     // IR receiver GPIO
+#define LED_PIN 13             // GPIO pin for LED data
+#define IR_RX_PIN 15           // IR receiver GPIO
 ```
 
 **Build and upload:**
@@ -189,7 +223,7 @@ Expected output should show WiFi connection and web server startup.
 
 **Access the web interface:**
 
-1. Open browser to `http://<ESP32_IP>:80` (or local IP like `http://192.168.4.1`)
+1. Open `http://tree.local/` on the same network, or `http://192.168.4.1/studio` in standalone setup mode.
 2. You'll see the control dashboard with:
    - **Status**: Current animation, brightness, animation countdown
    - **Power**: Toggle tree on/off

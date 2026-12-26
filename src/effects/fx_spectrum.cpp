@@ -7,5 +7,5 @@ void fx_spectrum_run(float phase) {
     // Full saturation and brightness — pure spectrum colors
     CRGB color = CHSV(hue, 255, 255);
 
-    fill_solid(leds, NUM_LEDS, color);
+    fill_solid(leds, treeSettings.ledCount, color);
 }

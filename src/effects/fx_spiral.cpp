@@ -2,7 +2,7 @@
 
 void fx_spiral_run(float phase) {
     if (!coords_loaded) {
-        fill_rainbow(leds, NUM_LEDS, (uint8_t)(phase * 255), 7);
+        fill_rainbow(leds, treeSettings.ledCount, (uint8_t)(phase * 255), 7);
         return;
     }
     for (int i = 0; i < coord_count; i++) {

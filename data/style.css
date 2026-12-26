@@ -78,9 +78,6 @@ button.clear-btn {
   width: auto;
 }
 
-button.upload-btn {
-  margin-top: 8px;
-}
 
 /* ── Brightness slider ────────────────────────────────────────────────────── */
 .slider-row {
@@ -136,15 +133,6 @@ input[type="file"]::file-selector-button {
   cursor: pointer;
   margin-right: 10px;
 }
-
-/* ── Upload status ────────────────────────────────────────────────────────── */
-#upload-status {
-  margin-top: 8px;
-  font-size: 0.85rem;
-  min-height: 20px;
-}
-#upload-status.ok  { color: #b6a6ff; }
-#upload-status.err { color: #e57373; }
 
 /* ── Scan ─────────────────────────────────────────────────────────────────── */
 .scan-hint {
@@ -449,7 +437,7 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 
 #setup .setupGrid {margin-top:18px}
 #setup fieldset:disabled {opacity:.6}
-#setup #fileInput {max-width:100%}
+#deviceTools .setupGrid p {margin:8px 0}
 #setup #s-coords {text-align:right}
 .setupGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;border-block:1px solid var(--border);padding:20px 0;margin-bottom:15px}
 #deviceTools fieldset {min-width:0;border:0}
@@ -498,3 +486,63 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 #studio .motionPalette input[type=color] {width:36px;height:33px;padding:3px}
 #studio .motionCard .motionHint {color:#f3cd92}
 #studio .motionCard input:invalid {border-color:#e69b71}
+
+/* Setup · scanner and map inspector */
+#treeConfig {grid-template-columns:minmax(0,1.45fr) minmax(330px,1fr)}
+#treeConfig .labCard {gap:16px;padding:22px}
+#treeConfig .line span {color:var(--text-dim)}
+#deviceDefaults {border:0;min-width:0}
+#treeConfig .labFields label {display:flex;flex-direction:column;justify-content:space-between}
+#treeConfig .labCard {align-self:start}
+#treeConfig strong {font-variant-numeric:tabular-nums}
+#configPlan {color:#d6cbff;border:1px solid #423962;border-radius:10px;padding:18px 14px;background:#242038;font-size:16px;font-weight:600}
+#treeConfig #configMismatch {color:#ffc28c}
+.configDivider {border-top:1px solid var(--border)}
+@media(max-width:880px){#treeConfig {grid-template-columns:minmax(0,1fr)}#treeConfig .labCard {padding:15px}}
+@media(max-width:510px){#labTabs {width:100%;display:grid;grid-template-columns:1fr 1fr}#treeConfig .labFields {grid-template-columns:1fr}}
+
+#setup {max-width:1180px;margin-top:18px}
+.labRow,.labBar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.labBar {justify-content:space-between;margin-bottom:12px}
+.labNotice {color:#c6bdf8;font-size:13px;min-height:25px;overflow-wrap:anywhere}
+.labNotice .error {color:#ffacb2}
+.labGrid {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(350px,1fr);gap:14px;margin-bottom:14px}
+.labCard {padding:18px;background:#151821;border-radius:15px;border:1px solid var(--border);min-width:0}
+.labGrid .labCard {display:flex;flex-direction:column;gap:13px}
+#setup .labCard button,#setup .labBar button {min-height:36px;font-size:13px;border-radius:8px;padding:7px 10px}
+#setup .labPrimary,#setup #labTabs [aria-pressed=true]{color:#130e22;background:var(--accent);border-color:transparent;font-weight:650}
+#setup .labPrimary:hover:not(:disabled),#setup #labTabs [aria-pressed=true]:hover {background:#ccbfff}
+#setup button:disabled {opacity:.42;cursor:not-allowed}
+#setup .labCard label {display:block;font-size:12px;color:#b7c0d3;min-width:0}
+#setup .labCard input:not([type=checkbox]),#setup .labCard select {display:block;width:100%;padding:8px;margin-top:5px;background:#0d1018;color:var(--text);border:1px solid #353c4c;border-radius:7px;font:inherit;font-size:14px;min-height:36px}
+#setup #ledIndex {width:78px;margin:0}
+#setup #mapVersion {width:auto;margin:0}
+#setup input[type=checkbox],#setup progress {accent-color:var(--accent)}
+#setup progress {height:7px;width:100%;appearance:none;background:#303749;border:0;border-radius:8px;overflow:hidden}
+#setup progress::-moz-progress-bar {background:var(--accent)}
+#setup progress::-webkit-progress-bar {background:#303749}
+#setup progress::-webkit-progress-value {background:var(--accent)}
+.labNotice:has(#cancelWork:not([hidden])) {position:sticky;top:6px;background:#201e32;border:1px solid #534d76;border-radius:10px;padding:8px 12px;z-index:3}
+.labFields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.labFields.xyz {grid-template-columns:repeat(3,minmax(0,1fr))}
+#sides,#ledViews {display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#setup #sides button,#ledViews span {flex-direction:column;gap:3px;padding:8px 2px;text-align:center;background:#10141e;border-radius:8px;font-size:13px}
+#setup #sides [aria-pressed=true] {border-color:#ac98ff;color:#d8ceff;background:#302949}
+#setup #sides small,#setup #ledViews small {display:block;font-size:11px;font-variant-numeric:tabular-nums}
+#cameraStage,#coordView {width:100%;position:relative;background:radial-gradient(ellipse at center,#171e2c,#090b11);border-radius:12px;overflow:hidden}
+#cameraStage {aspect-ratio:16/10;max-height:55vh}
+#cameraStage video,#observations {position:absolute;width:100%;height:100%;object-fit:contain;inset:0}
+#captureEmpty {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;width:min(85%,320px);padding:14px;background:#111521ed;border-radius:10px}
+#captureEmpty strong {display:block;margin-bottom:6px}
+#coordView {height:clamp(300px,49vh,530px);touch-action:none;cursor:grab}
+#setup details {border-top:1px solid var(--border);padding-top:12px}
+#setup details label {margin:10px 0}
+#setup summary {cursor:pointer;color:var(--accent);font-size:13px}
+#setup .labCard small {font-size:12px}
+#setup .labCard .labBar {margin:0}
+.legend {font-size:12px;gap:13px;color:var(--muted)}
+.legend span:before {content:'';display:inline-block;margin-right:5px;border-radius:50%;width:8px;height:8px;background:#939fb9}
+.legend span:nth-child(2):before {background:#ffaf71}
+.legend span:nth-child(3):before {background:#72e4bd}
+.legend span:nth-child(4):before {background:#ccacff}
+@media(max-width:880px){.labGrid {grid-template-columns:minmax(0,1fr)}.labCard {padding:13px}#setup .labCard button {min-height:40px}}

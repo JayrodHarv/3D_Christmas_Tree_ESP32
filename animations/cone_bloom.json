@@ -1,0 +1,284 @@
+{
+  "name": "cone_bloom",
+  "duration": 4,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "cone",
+        "obj_id": "Previous color"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              3.6
+            ],
+            "params": {
+              "height": 3.63,
+              "base_radius": 1.5,
+              "falloff": 0.073,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 0
+          }
+        }
+      ],
+      "motion": {
+        "seed": 2048147366,
+        "fresh": false,
+        "period": 4,
+        "loop": "repeat",
+        "gap": 0,
+        "trail": 0,
+        "drivers": [
+          {
+            "target": "color",
+            "mode": "hsv",
+            "lo": 0,
+            "hi": 360,
+            "saturation": 0.92,
+            "value": 1,
+            "trigger": "loop"
+          }
+        ]
+      }
+    },
+    {
+      "obj": {
+        "shape": "cone",
+        "obj_id": "Growing cone"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1.0148
+            ],
+            "params": {
+              "height": 0.02304,
+              "base_radius": 0.012,
+              "falloff": 0.00356,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 0.35,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1.175756
+            ],
+            "params": {
+              "height": 0.273606,
+              "base_radius": 0.1425,
+              "falloff": 0.00965,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 1.5,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1.767189
+            ],
+            "params": {
+              "height": 1.189489,
+              "base_radius": 0.615,
+              "falloff": 0.0317,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2.55,
+          "state": {
+            "pos": [
+              0,
+              0,
+              2.314925
+            ],
+            "params": {
+              "height": 1.994725,
+              "base_radius": 0.99,
+              "falloff": 0.0492,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 3.25,
+          "state": {
+            "pos": [
+              0,
+              0,
+              2.867659
+            ],
+            "params": {
+              "height": 2.732859,
+              "base_radius": 1.26,
+              "falloff": 0.0618,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 3.85,
+          "state": {
+            "pos": [
+              0,
+              0,
+              3.6
+            ],
+            "params": {
+              "height": 3.63,
+              "base_radius": 1.5,
+              "falloff": 0.073,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 4,
+          "state": {
+            "pos": [
+              0,
+              0,
+              3.6
+            ],
+            "params": {
+              "height": 3.63,
+              "base_radius": 1.5,
+              "falloff": 0.073,
+              "dir_x": 0.0,
+              "dir_y": 0.0,
+              "dir_z": -1.0
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                210,
+                255
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ],
+      "motion": {
+        "seed": 2577,
+        "fresh": false,
+        "period": 4,
+        "loop": "repeat",
+        "gap": 0,
+        "trail": 0,
+        "drivers": [
+          {
+            "target": "color",
+            "mode": "hsv",
+            "lo": 0,
+            "hi": 360,
+            "saturation": 0.92,
+            "value": 1,
+            "trigger": "loop"
+          }
+        ]
+      }
+    }
+  ]
+}

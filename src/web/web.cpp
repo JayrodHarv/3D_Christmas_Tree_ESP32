@@ -1,4 +1,5 @@
 #include "web.h"
+#include "network.h"
 #include "library.h"
 #include "../leds/leds.h"
 #include "../effects/effects.h"
@@ -7,12 +8,65 @@
 #include "../scan/scan.h"
 #include "../anim/anim_player.h"
 
+#include <atomic>
 static AsyncWebServer server(80);
+static std::atomic<uint32_t> restartAt{0};
+static AsyncWebServerRequest* uploading=nullptr;
+static String bootId;
+bool controllerRestartPending() {return restartAt.load()!=0;}
+bool controllerRestartDue() {
+    uint32_t deadline=restartAt.load();
+    return deadline && int32_t(millis()-deadline)>=0;
+}
+
+bool webBusy() {return controllerRestartPending() || scan_state()!=SCAN_IDLE || uploading || libraryWriting();}
+
+static bool beginUpload(AsyncWebServerRequest* req,size_t index,bool final) {
+    if(controllerRestartPending() || networkChanging() || (uploading && uploading!=req)) return false;
+    if(!index) {
+        uploading=req;
+        req->onDisconnect([req](){if(uploading==req) uploading=nullptr;});
+    }
+    if(uploading!=req) return false;
+    if(final) uploading=nullptr;
+    return true;
+}
+
+static void saveSettings(AsyncWebServerRequest* req) {
+    if(webBusy() || networkChanging())
+        return req->send(409,"text/plain","Finish the scan, restart or upload first.");
+    // Boot-specific header also prevents a plain cross-origin HTML form submission.
+    if(!req->hasHeader("X-Tree-Boot") || req->getHeader("X-Tree-Boot")->value()!=bootId)
+        return req->send(409,"text/plain","Reload controller settings before saving.");
+    if(req->contentLength()>1024 || !req->hasParam("settings",true))
+        return req->send(400,"text/plain","Expected a settings record.");
+    TreeSettings next;
+    const String value=req->getParam("settings",true)->value();
+    if(!next.decode(value.c_str())) return req->send(422,"text/plain","Check controller settings and limits.");
+    if(next.encode()==treeSettings.encode()) return req->send(200,"text/plain","unchanged");
+    if(!storeTreeSettings(next)) return req->send(507,"text/plain","Could not verify settings in flash.");
+    req->send(200,"text/plain","restarting");
+    restartAt.store((millis()+1500u)|1u);
+}
 
 static void setup_routes() {
+    bootId=String(esp_random(),HEX);
+    networkBegin(server,bootId);
+    server.on("/settings",HTTP_GET,[](AsyncWebServerRequest* req){
+        auto out=req->beginResponseStream("application/json");
+        out->addHeader("Cache-Control","no-store");
+        out->printf("{\"boot\":\"%s\",\"maxLeds\":%d,\"settings\":%s}",
+                    bootId.c_str(),MAX_TREE_LEDS,treeSettings.encode().c_str());
+        req->send(out);
+    });
+    server.on("/settings",HTTP_POST,saveSettings);
 
     // ── Static files ──────────────────────────────────────────────────────────
     server.on("/", HTTP_GET, [](AsyncWebServerRequest *req) {
+        if(networkPortal())return servePortal(req);
+        req->send(LittleFS, "/index.html", "text/html");
+    });
+    server.on("/studio", HTTP_GET, [](AsyncWebServerRequest *req) {
         req->send(LittleFS, "/index.html", "text/html");
     });
     server.on("/style.css", HTTP_GET, [](AsyncWebServerRequest *req) {
@@ -24,12 +78,14 @@ static void setup_routes() {
 
     // ── Status ────────────────────────────────────────────────────────────────
     server.on("/animation/coordinates", HTTP_GET, [](AsyncWebServerRequest *req) {
-        if(!coords_loaded) return req->send(404);
+        if(!coords_stored) return req->send(404);
         req->send(LittleFS, COORDS_PATH, "application/json");
     });
     server.on("/status", HTTP_GET, [](AsyncWebServerRequest *req) {
         JsonDocument doc;
-        doc["num_leds"]           = NUM_LEDS;
+        doc["setup_ap"]=networkPortal();
+        doc["setup_ssid"]=AP_SSID;
+        doc["num_leds"]           = treeSettings.ledCount;
         doc["current_effect"]     = (int)current_effect;
         if(current_effect==FX_SOLID) {
             auto color=doc["solid"].to<JsonArray>();
@@ -39,6 +95,7 @@ static void setup_routes() {
         doc["brightness"]         = brightness;
         doc["speed"]              = playback_speed();
         if(current_effect==FX_PLANE) fx_plane_status(doc);
+        doc["map_stored"]=coords_stored;
         doc["coords_loaded"]      = coords_loaded;
         doc["coord_count"]        = coord_count;
         String out;
@@ -120,6 +177,7 @@ static void setup_routes() {
 
     // ── Scan commands ─────────────────────────────────────────────────────────────
     server.on("/scan/cmd", HTTP_GET, [](AsyncWebServerRequest *req) {
+        if(controllerRestartPending() || networkChanging()) return req->send(503);
         if (!req->hasParam("action")) { req->send(400); return; }
         String action = req->getParam("action")->value();
 
@@ -139,10 +197,12 @@ static void setup_routes() {
     // ── Coordinate upload ─────────────────────────────────────────────────────
     server.on("/upload", HTTP_POST,
         [](AsyncWebServerRequest *req) {
+            if(controllerRestartPending() || networkChanging() || uploading) return req->send(503);
             req->send(200, "text/plain", "Coordinates saved!");
         },
         [](AsyncWebServerRequest *req, String filename,
            size_t index, uint8_t *data, size_t len, bool final) {
+            if(!beginUpload(req,index,final)) return;
             static File upload_file;
             if (index == 0)  upload_file = LittleFS.open(COORDS_PATH, "w");
             if (upload_file) upload_file.write(data, len);
@@ -158,10 +218,12 @@ static void setup_routes() {
 
     server.on("/anim/upload", HTTP_POST,
         [](AsyncWebServerRequest *req) {
+            if(controllerRestartPending() || networkChanging() || uploading) return req->send(503);
             req->send(200, "text/plain", "Animation loaded!");
         },
         [](AsyncWebServerRequest *req, String filename,
         size_t index, uint8_t *data, size_t len, bool final) {
+            if(!beginUpload(req,index,final)) return;
             static File upload_file;
             if (index == 0)  upload_file = LittleFS.open(ANIM_PATH, "w");
             if (upload_file) upload_file.write(data, len);
@@ -178,8 +240,5 @@ static void setup_routes() {
 }
 
 void web_init() {
-    WiFi.softAP(AP_SSID, AP_PASS);
-    Serial.printf("AP started — connect to '%s' (password: %s)\n", AP_SSID, AP_PASS);
-    Serial.printf("Open http://%s\n", WiFi.softAPIP().toString().c_str());
     setup_routes();
 }

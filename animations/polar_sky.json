@@ -1,0 +1,934 @@
+{
+  "name": "polar_sky",
+  "duration": 16,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Base"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0,
+              0,
+              1
+            ],
+            "params": {
+              "radius": 1.48,
+              "falloff": 0.05
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                1,
+                6,
+                34
+              ]
+            },
+            "visible": true,
+            "layer": 0
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Veil 1"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0.25,
+              0.0,
+              0.4
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2,
+          "state": {
+            "pos": [
+              0.17678,
+              0.17678,
+              0.63335
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 4,
+          "state": {
+            "pos": [
+              0.0,
+              0.25,
+              0.73
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              -0.17678,
+              0.17678,
+              0.63335
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 8,
+          "state": {
+            "pos": [
+              -0.25,
+              0.0,
+              0.4
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 10,
+          "state": {
+            "pos": [
+              -0.17678,
+              -0.17678,
+              0.16665
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 12,
+          "state": {
+            "pos": [
+              -0.0,
+              -0.25,
+              0.07
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 14,
+          "state": {
+            "pos": [
+              0.17678,
+              -0.17678,
+              0.16665
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 16,
+          "state": {
+            "pos": [
+              0.25,
+              -0.0,
+              0.4
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                18,
+                48,
+                187
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Veil 2"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              0.1554,
+              0.19583,
+              1.0485
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2,
+          "state": {
+            "pos": [
+              -0.02859,
+              0.24836,
+              1.11784
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 4,
+          "state": {
+            "pos": [
+              -0.19583,
+              0.1554,
+              0.99513
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              -0.24836,
+              -0.02859,
+              0.75226
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 8,
+          "state": {
+            "pos": [
+              -0.1554,
+              -0.19583,
+              0.5315
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 10,
+          "state": {
+            "pos": [
+              0.02859,
+              -0.24836,
+              0.46216
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 12,
+          "state": {
+            "pos": [
+              0.19583,
+              -0.1554,
+              0.58487
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 14,
+          "state": {
+            "pos": [
+              0.24836,
+              0.02859,
+              0.82774
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 16,
+          "state": {
+            "pos": [
+              0.1554,
+              0.19583,
+              1.0485
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                0,
+                202,
+                162
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Veil 3"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              -0.0568,
+              0.24346,
+              1.50137
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2,
+          "state": {
+            "pos": [
+              -0.21232,
+              0.13199,
+              1.35423
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 4,
+          "state": {
+            "pos": [
+              -0.24346,
+              -0.0568,
+              1.10502
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              -0.13199,
+              -0.21232,
+              0.89974
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 8,
+          "state": {
+            "pos": [
+              0.0568,
+              -0.24346,
+              0.85863
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 10,
+          "state": {
+            "pos": [
+              0.21232,
+              -0.13199,
+              1.00577
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 12,
+          "state": {
+            "pos": [
+              0.24346,
+              0.0568,
+              1.25498
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 14,
+          "state": {
+            "pos": [
+              0.13199,
+              0.21232,
+              1.46026
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 16,
+          "state": {
+            "pos": [
+              -0.0568,
+              0.24346,
+              1.50137
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                98,
+                255,
+                189
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    },
+    {
+      "obj": {
+        "shape": "sphere",
+        "obj_id": "Veil 4"
+      },
+      "keyframes": [
+        {
+          "time": 0,
+          "state": {
+            "pos": [
+              -0.22602,
+              0.10684,
+              1.71104
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 2,
+          "state": {
+            "pos": [
+              -0.23537,
+              -0.08427,
+              1.45877
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 4,
+          "state": {
+            "pos": [
+              -0.10684,
+              -0.22602,
+              1.27166
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 6,
+          "state": {
+            "pos": [
+              0.08427,
+              -0.23537,
+              1.25931
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 8,
+          "state": {
+            "pos": [
+              0.22602,
+              -0.10684,
+              1.42896
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 10,
+          "state": {
+            "pos": [
+              0.23537,
+              0.08427,
+              1.68123
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 12,
+          "state": {
+            "pos": [
+              0.10684,
+              0.22602,
+              1.86834
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 14,
+          "state": {
+            "pos": [
+              -0.08427,
+              0.23537,
+              1.88069
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        },
+        {
+          "time": 16,
+          "state": {
+            "pos": [
+              -0.22602,
+              0.10684,
+              1.71104
+            ],
+            "params": {
+              "radius": 0.11,
+              "falloff": 0.49
+            },
+            "color": {
+              "mode": "rgb",
+              "rgb": [
+                115,
+                52,
+                234
+              ]
+            },
+            "visible": true,
+            "layer": 1
+          }
+        }
+      ]
+    }
+  ]
+}

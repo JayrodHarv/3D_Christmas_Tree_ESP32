@@ -1,7 +1,7 @@
 // node test/motion.js [native playback executable]
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const A=require('node:vm').runInNewContext(fs.readFileSync('data/app.js','utf8')+';Animator',{window:{addEventListener(){}}});
-const source=JSON.parse(fs.readFileSync('random_plane_scan.json'));
+const source=JSON.parse(fs.readFileSync('animations/random_plane_scan.json'));
 const project=A.load(source),tr=project.tracks[0];
 assert.deepEqual(JSON.parse(A.serialize(project)).tracks[0].motion,source.tracks[0].motion);
 const maps=[[[5,-1,2],[6,8,15],[7,17,28]], [[-100,0,-1],[0,0,-.5],[100,0,0]], [[9,9,9]]];

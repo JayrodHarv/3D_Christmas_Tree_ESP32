@@ -6,14 +6,14 @@
 namespace {
 std::mutex playerLock;
 scene::Movie movie{};
-scene::Renderer<NUM_LEDS> renderer;
+scene::Renderer<MAX_TREE_LEDS> renderer;
 String title;
 bool playing=false,paused=false;
 double elapsed=0;
 uint32_t lastTick=0,runSeed=0;
 
 // Preserve the native trail separately so keyframed objects cannot smear into it.
-CRGB trail[NUM_LEDS];
+CRGB trail[MAX_TREE_LEDS];
 void prepare() {
     static_assert(FX_SOLID+1==background::randomColor,"Background order changed");
     paused=false;
@@ -27,7 +27,7 @@ void prepare() {
     if(base==background::randomColor) {solid_color=CHSV(random8(),255,255);base=FX_SOLID;}
     else if(base==FX_SOLID) solid_color=CRGB::White;
     effects_prepare(base<0?FX_OFF:Effect(base));
-    fill_solid(trail,NUM_LEDS,CRGB::Black);
+    fill_solid(trail,treeSettings.ledCount,CRGB::Black);
     if(movie.count) renderer.normalize(coords,coord_count);
 }
 
@@ -94,10 +94,10 @@ void anim_tick() {
     elapsed+=delta;
     lastTick=now;
     if(movie.base>=0) {
-        if(movie.count) memcpy(leds,trail,sizeof trail);
+        if(movie.count) memcpy(leds,trail,treeSettings.ledCount*sizeof(CRGB));
         effects_render(delta);
         if(!movie.count) {FastLED.show();return;}
-        memcpy(trail,leds,sizeof trail);
+        memcpy(trail,leds,treeSettings.ledCount*sizeof(CRGB));
         for(int i=0;i<renderer.size;i++) for(int c=0;c<3;c++) renderer.pixels[i][c]=leds[i][c];
     }
     renderer.render(movie,fmod(elapsed,movie.duration),movie.base>=0,elapsed);
@@ -105,6 +105,6 @@ void anim_tick() {
         const float* rgb=renderer.pixels[i];
         leds[i]=CRGB(uint8_t(rgb[0]+.5f),uint8_t(rgb[1]+.5f),uint8_t(rgb[2]+.5f));
     }
-    for(int i=renderer.size;i<NUM_LEDS;i++) leds[i]=CRGB::Black;
+    for(int i=renderer.size;i<treeSettings.ledCount;i++) leds[i]=CRGB::Black;
     FastLED.show();
 }

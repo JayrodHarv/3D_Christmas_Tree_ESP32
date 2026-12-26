@@ -1,19 +1,26 @@
 #include "leds.h"
+#include <sys/stat.h>
 
 // ── Definitions ───────────────────────────────────────────────────────────────
-CRGB     leds[NUM_LEDS];
-LedCoord coords[NUM_LEDS];
+CRGB     leds[MAX_TREE_LEDS];
+LedCoord coords[MAX_TREE_LEDS];
 int      coord_count  = 0;
 bool     coords_loaded = false;
+bool     coords_stored = false;
 
 void leds_init() {
-    FastLED.addLeds<WS2811, LED_PIN, RGB>(leds, NUM_LEDS);
-    FastLED.setBrightness(DEFAULT_BRIGHTNESS);
+    FastLED.addLeds<WS2811, LED_PIN, RGB>(leds, treeSettings.ledCount);
+    FastLED.setBrightness(treeSettings.brightness);
     FastLED.clear(true);
 }
 
 bool leds_load_coords() {
-    if (!LittleFS.exists(COORDS_PATH)) {
+    coord_count=0;
+    // Called at boot and after uploads. Missing maps are normal on a new tree.
+    // FS::exists can log a failed open; stat the default LittleFS mount instead.
+    struct stat info{};
+    coords_stored = stat("/littlefs" COORDS_PATH, &info)==0 && S_ISREG(info.st_mode);
+    if (!coords_stored) {
         Serial.println("No coords.json found — upload via web page");
         return false;
     }
@@ -26,7 +33,11 @@ bool leds_load_coords() {
     f.close();
 
     JsonArray arr = doc["leds"];
-    coord_count = min((int)arr.size(), NUM_LEDS);
+    if(arr.size()!=size_t(treeSettings.ledCount)) {
+        Serial.println("Coordinate count differs from strand length; kept file, map inactive");
+        return false;
+    }
+    coord_count=treeSettings.ledCount;
     for (int i = 0; i < coord_count; i++) {
         coords[i].x = arr[i]["x"] | 0.0f;
         coords[i].y = arr[i]["y"] | 0.0f;

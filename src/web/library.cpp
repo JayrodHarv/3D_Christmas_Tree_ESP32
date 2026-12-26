@@ -1,4 +1,6 @@
 #include "library.h"
+#include "web.h"
+#include "network.h"
 #include "animation_file.h"
 #include "../anim/anim_player.h"
 #include <rom/crc.h>
@@ -84,7 +86,7 @@ void release(Request* req) {
 }
 void receive(Request* req,uint8_t* data,size_t len,size_t index,size_t total) {
     if (!index) {
-        if (writer || !total || total > MAX_BYTES || !pathFor(req).length() ||
+        if (controllerRestartPending() || networkChanging() || writer || !total || total > MAX_BYTES || !pathFor(req).length() ||
             req->contentType() != "application/json" || !parameter(req,"rev").length()) return;
         writer = req;
         req->onDisconnect([req](){ release(req); });
@@ -119,6 +121,8 @@ void finish(Request* req) {
     req->send(200,"text/plain","Saved");
 }
 }
+
+bool libraryWriting() {return writer!=nullptr;}
 
 void register_library(AsyncWebServer& server) {
     if (!LittleFS.exists("/shows")) LittleFS.mkdir("/shows");

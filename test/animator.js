@@ -9,7 +9,7 @@ const read = name => JSON.parse(fs.readFileSync(name+'.json'));
 const points = engine.normalize(read('corrected'));
 assert.equal(points.length,550);
 for (const name of ['candy_cane_swirl','plane&sphere','spheres','spinning_plane','vertical_scan']) {
-  const project = engine.load(read(name));
+  const project = engine.load(read('animations/'+name));
   for (const t of [0,project.duration/2,project.duration]) {
     const colors = engine.frame(project,t,points);
     assert.equal(colors.length,550);
@@ -41,7 +41,7 @@ assert.equal(engine.frame(blend,0,[[0,0,.5]])[0].join(),'0,255,0');
 const exported = engine.serialize(cone);
 assert.match(exported, /"dir_z": -1\.0\b/);
 assert.equal(JSON.stringify(JSON.parse(exported)),JSON.stringify(cone));
-const track = engine.load(read('vertical_scan')).tracks[0];
+const track = engine.load(read('animations/vertical_scan')).tracks[0];
 assert.equal(engine.adjacent(track,0,1,2),2);
 assert.equal(engine.adjacent(track,2,-1,2),0);
 assert.equal(engine.adjacent(track,0,1,1),undefined);

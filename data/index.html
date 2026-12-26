@@ -144,19 +144,126 @@
     </div>
   </main>
   <main id="setup" hidden>
-    <section id="deviceTools">
+    <div class="labBar">
+      <div class="labRow" id="labTabs"><button id="page-treeConfig" data-page="treeConfig" aria-pressed="true">Tree Config</button><button id="page-acquire" data-page="acquire">Scanner</button><button id="page-review" data-page="review">Coordinates</button><button id="page-deviceTools" data-page="deviceTools">Diagnostics</button></div>
+      <div class="labRow"><button id="resetScan">New</button><button id="openScan">Open JSON</button><button id="saveScan">Save project</button></div>
+    </div>
+    <input type="file" hidden id="scanFile" accept=".json"><input type="file" hidden id="calFile" accept=".json">
+    <input type="file" hidden id="sideFiles" multiple accept="image/*"><input type="file" hidden id="folderFiles" webkitdirectory multiple>
+    <div class="labBar labNotice"><span role="status" id="labStatus">Set up a new tree or open an existing scan project or LED map.</span><button hidden id="cancelWork">Pause</button></div>
+    <div id="treeConfig" class="labGrid">
+      <section class="labCard">
+        <div class="line"><h2>LED strand</h2><small>Project settings</small></div>
+        <div class="labFields">
+          <label>LED count<input id="scanCount" type="number" min="1" max="50000" value="550"></label>
+          <label>Max. strand spacing · mm<input id="maxSpace" type="number" min="1" step="any" max="1000000" value="200"></label>
+        </div>
+        <small id="countHint"></small>
+        <p>Set the maximum distance between neighboring lights on the wire. The Coordinates tab flags longer gaps for review.</p>
+        <div class="configDivider"></div>
+        <h2>Scan timing &amp; rotation</h2>
+        <div class="labFields">
+          <label>Tree rotation<select id="rotation"><option value="1">Clockwise</option><option value="-1">Counterclockwise</option></select></label>
+          <label>LED settle time · ms<input id="settle" type="number" min="0" max="10000" value="150"></label>
+        </div>
+        <small>Turn the tree 90° between views. Increase settle time if the camera still shows the previous LED.</small>
+        <div class="labRow"><button class="labPrimary" id="goScanner">Continue to scanner →</button><button id="goReview">Review coordinates</button></div>
+        <div class="configDivider"></div>
+        <div class="line"><h2>Wi-Fi</h2><button id="changeWifi" disabled>Change Wi-Fi</button></div>
+        <small id="wifiHelp" role="status">Change networks from the controller’s web page.</small>
+      </section>
+      <section class="labCard">
+        <h2>Scan plan</h2>
+        <div id="configPlan" aria-live="polite"></div>
+        <div class="line"><span>Physical LED indices</span><strong id="configRange"></strong></div>
+        <div class="line"><span>Last controller count</span><strong id="deviceCount">—</strong></div>
+        <small id="configMismatch" hidden></small>
+        <button id="matchController" hidden>Use controller count</button>
+        <div class="configDivider"></div>
+        <div class="line"><h2>Controller defaults</h2><button id="reloadController">Read tree</button></div>
+        <fieldset id="deviceDefaults" disabled>
+          <div class="labFields">
+            <label>Startup brightness<input id="bootLevel" type="number" min="10" max="255" value="40"></label>
+            <label>Remote brightness step<input id="remoteStep" type="number" min="1" max="245" value="20"></label>
+            <label>Frame rate target · fps<input id="bootFps" type="number" min="10" max="120" value="60"></label>
+            <label>Autoplay duration · s<input id="bootInterval" type="number" min="1" max="3600" value="30"></label>
+            <label>Scan brightness<input id="scanLevel" type="number" min="1" max="255" value="255"></label>
+            <label>LED test step · ms<input id="testStep" type="number" min="0" max="60000" value="500"></label>
+          </div>
+        </fieldset>
+        <small id="deviceInfo">Save project keeps the scan settings on your computer. Controller defaults are stored separately on the ESP32.</small>
+        <button class="labPrimary" id="saveController" disabled>Save to controller &amp; restart</button>
+      </section>
+    </div>
+    <div id="acquire" class="labGrid" hidden>
+      <section class="labCard">
+        <div class="line"><h2>Capture views</h2><small id="scanStats"></small></div>
+        <div id="sides"></div>
+        <div id="cameraStage">
+          <video id="cameraFeed" muted playsinline autoplay hidden></video><canvas id="observations"></canvas>
+          <div id="captureEmpty"><strong>Frame the entire tree</strong><p>Keep the camera level and fixed. Center the trunk on the vertical guide.</p></div>
+        </div>
+        <div class="labBar"><small id="viewHint"></small><small id="confidence"></small></div>
+        <progress id="captureProgress" value="0" max="1"></progress>
+        <div class="labRow"><button id="cameraToggle">Enable camera</button><button id="cameraTest">Test LED</button><button id="startSide" class="labPrimary">Scan side</button></div>
+        <p id="cameraHint"></p>
+        <div class="labRow"><button id="loadFolder">Import scan folder</button><button id="loadSide">Import side</button><button id="clearSide">Clear side</button></div>
+        <small>Use front / right / back / left folders with led_0000.jpg, led_0001.jpg, … in each. For one side, select numbered images. Missing numbers stay empty.</small>
+      </section>
+      <section class="labCard">
+        <div class="line"><h2>Calibration</h2><small id="imageSize">No frames</small></div>
+        <div class="labFields">
+          <label>Distance · mm<input id="camDistance" type="number" min="1" max="1000000" value="1905"></label>
+          <label>Horizontal FOV · °<input id="camFov" type="number" min="1" max="179" step="any" value="60"></label>
+          <label>Min. brightness<input id="threshold" type="number" min="1" max="255" value="70"></label>
+          <label>Side crop · %<input id="crop" type="number" min="0" max="45" value="5"></label>
+          <label>Test / retry LED<input id="retryIndex" type="number" value="0" min="0"></label>
+        </div>
+        <small>Measure from lens to rotation axis. Rotate the tree 90° between views, not the camera.</small>
+        <div class="labRow"><button id="calibrate">Load lens JSON</button><button id="clearLens" hidden>Use FOV</button><button id="retryLed">Rescan LED</button></div>
+        <details><summary>Camera options</summary>
+          <label>Camera<select id="cameraChoice"><option value="">Default · rear preferred</option></select></label>
+          <label>Preferred resolution<select id="camRes"><option>1920</option><option>1280</option><option>640</option><option>3840</option></select></label>
+          <label><input type="checkbox" id="lockCam" checked> Lock focus, exposure &amp; white balance if supported</label>
+          <label><input type="checkbox" id="subtract" checked> Subtract lights-off reference</label>
+          <button hidden id="archiveFrames">Choose photo folder</button>
+          <small id="lockInfo">Restart camera to apply camera options.</small>
+        </details>
+        <button id="solve" class="labPrimary">Triangulate &amp; review</button>
+        <small>Use at least two views, preferably all four. Save a project to resume later. Photos are processed locally and not included.</small>
+      </section>
+    </div>
+    <div id="review" hidden>
+      <div class="labGrid">
+        <section class="labCard">
+          <div class="line"><h2>Coordinate map</h2><small id="qualityStats"></small></div>
+          <div class="labRow"><select id="mapVersion" aria-label="Coordinate version"><option value="final">Final</option><option value="raw">Raw</option><option value="suggested">Suggested</option></select><label><input id="strand" type="checkbox"> Strand</label><button id="fitMap">Reset view</button></div>
+          <canvas id="coordView" aria-label="Rotatable LED coordinates"></canvas>
+          <div class="labRow legend"><span>Measured</span><span>Review</span><span>Changed</span><span>Selected</span></div>
+          <small>Click an LED to select. Drag to rotate, shift-drag to pan, scroll to zoom. Missing LEDs can be selected by index.</small>
+          <div class="labRow"><button id="loadMap">Load from tree</button><button id="sampleMap">Example map</button><button id="previewMap">Preview in Animator</button></div>
+        </section>
+        <section class="labCard">
+          <div class="line"><h2>Inspect LED</h2><div class="labRow"><button id="mapUndo">Undo</button><button id="mapRedo">Redo</button></div></div>
+          <div class="labRow"><button id="ledPrev" aria-label="Previous LED">←</button><input type="number" aria-label="LED index" id="ledIndex" min="0" value="0"><button id="ledNext" aria-label="Next LED">→</button><button id="nextFlag">Next issue</button></div>
+          <div class="labFields xyz"><label>X · mm<input id="pointX" type="number" step="any"></label><label>Y · mm<input id="pointY" type="number" step="any"></label><label>Z · mm<input id="pointZ" type="number" step="any"></label></div>
+          <div class="labRow"><button id="moveLed">Set XYZ</button><button id="interpolate">Interpolate</button><button id="restoreLed">Reset LED</button></div>
+          <small id="ledMetrics"></small><div id="ledViews"></div>
+          <div class="labRow"><button id="identifyLed">Identify on tree</button><button id="revisit">Rescan…</button></div>
+          <small>Adjust strand spacing in Tree Config. Review suggested repairs before accepting. Only bounded gaps and outliers are interpolated. Manual edits are preserved.</small>
+          <div class="labRow"><button id="acceptOne">Accept LED</button><button id="acceptAll">Accept suggestions</button></div>
+        </section>
+      </div>
+      <div class="labBar labCard"><small>Export uses Final in physical LED order. Resolve all missing positions before applying.</small><div class="labRow"><button id="exportMap">Export JSON</button><button id="applyMap" class="labPrimary">Apply to tree</button></div></div>
+    </div>
+    <section id="deviceTools" hidden>
       <div class="line"><h2>Tree setup &amp; diagnostics</h2><small id="s-coords"></small></div>
       <div class="setupGrid">
-        <fieldset id="uploadBox"><legend>LED coordinates</legend>
-          <input type="file" id="fileInput" accept=".json" aria-label="Coordinate file">
-          <button class="upload-btn" onclick="uploadCoords()">Upload coordinates</button>
-          <div id="upload-status" role="status"></div>
-        </fieldset>
-        <fieldset id="scan-card"><legend>Camera scan</legend>
+        <div><h3>LED coordinates</h3><p>Inspect a map, repair positions or install a JSON file from Coordinates.</p><button id="manageMap">Manage coordinates</button></div>
+        <fieldset id="scan-card"><legend>Manual LED test</legend>
     <div id="scan-idle">
-      <p class="scan-hint">Lights each LED individually for camera scanning.<br>
-      Set SCAN_AUTO_MS=0 in config for manual stepping, or leave it for timed auto-advance.</p>
-      <button onclick="scanCmd('start')">Start Scan</button>
+      <p class="scan-hint">Step through LEDs without a camera. Use Scanner for synchronized capture.</p>
+      <button onclick="scanCmd('start')">Start LED test</button>
     </div>
     <div id="scan-active" style="display:none">
       <div class="scan-progress">

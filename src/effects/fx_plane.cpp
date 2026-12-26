@@ -83,7 +83,7 @@ void fx_plane_run(float phase,float delta) {
     std::lock_guard<std::mutex> guard(planeLock);
     if (!s_ready) {
         // Fallback — no coordinates loaded
-        fill_rainbow(leds, NUM_LEDS, (uint8_t)(phase * 255), 7);
+        fill_rainbow(leds, treeSettings.ledCount, (uint8_t)(phase * 255), 7);
         return;
     }
 
@@ -111,8 +111,8 @@ void fx_plane_run(float phase,float delta) {
     // ── Update LEDs ───────────────────────────────────────────────────────────
     if (PLANE_TRAIL) {
         // Fade all LEDs slightly each frame
-        float retained=powf(1.f-PLANE_FADE_SPEED/256.f,delta*ANIMATION_FPS);
-        fadeToBlackBy(leds, NUM_LEDS, uint8_t(fminf(255,roundf(256*(1-retained)))));
+        float retained=powf(1.f-PLANE_FADE_SPEED/256.f,delta*treeSettings.fps);
+        fadeToBlackBy(leds, treeSettings.ledCount, uint8_t(fminf(255,roundf(256*(1-retained)))));
     }
 
     for (int i = 0; i < coord_count; i++) {
