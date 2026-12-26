@@ -8,12 +8,16 @@ int main() {
     assert(s.boot(false,0)==Action::OpenPortal && s.portal());
     assert(s.tick(90000,false)==Action::None); // no unsolicited switch during entry
     assert(!s.schedule(Action::OpenPortal,90000));
-    assert(s.schedule(Action::Join,90000));
+    assert(s.schedule(Action::Rescan,90000));
     assert(!s.schedule(Action::Join,90001));
-    assert(s.tick(90100,false)==Action::None && s.portal());
-    assert(s.tick(92000,false)==Action::Join && !s.portal());
-    assert(s.tick(92020,true)==Action::Connected);
-    assert(s.tick(93000,true)==Action::None);
+    assert(s.tick(91900,false)==Action::OpenPortal && s.portal());
+    assert(s.schedule(Action::Join,92000));
+    assert(!s.schedule(Action::Join,92001));
+    assert(s.tick(92100,false)==Action::None && s.portal());
+    assert(s.tick(93800,false)==Action::Join && !s.portal());
+    assert(s.tick(93820,true)==Action::Connected);
+    assert(!s.schedule(Action::Rescan,93825));
+    assert(s.tick(93830,true)==Action::None);
     assert(s.schedule(Action::OpenPortal,94000));
     assert(s.tick(96000,true)==Action::OpenPortal && s.portal());
     assert(s.boot(true,0)==Action::Join);

@@ -1,6 +1,7 @@
 #include "network.h"
 #include "network_state.h"
 #include "portal.h"
+#include "networks.h"
 #include "web.h"
 #include <DNSServer.h>
 #include <ESPmDNS.h>
@@ -20,7 +21,9 @@ std::mutex stateLock;
 std::atomic<bool> changing{false},portalActive{false};
 String bootId,setupKey;
 bool mdns=false,dnsActive=false,storageError=false;
-uint32_t retryApAt=0;
+uint32_t retryApAt=0,scanStarted=0;
+bool scanning=false,scanFailed=false;
+onboarding::Networks nearby;
 
 // Write both fields in a single NVS operation. Only successful joins replace it.
 struct Credentials {
@@ -49,8 +52,6 @@ void loadNetwork() {
     attempt=saved;
 }
 void openPortal() {
-    if(mdns) {MDNS.end();mdns=false;}
-    WiFi.disconnect(false,false);
     if(!WiFi.mode(WIFI_AP)) {retryApAt=(millis()+3000)|1;return;}
     if(setupKey.length()!=16) {
         // Generate after starting the radio. Only this AP key goes to local USB serial.
@@ -65,13 +66,49 @@ void openPortal() {
     Serial.printf("Tree setup Wi-Fi: %s  Setup password: %s\nOpen %s\n",AP_SSID,setupKey.c_str(),setupUrl);
     portalActive=true;changing=false;
 }
+// Scan in station-only mode before advertising setup. Arduino's scanNetworks
+// enables STA itself, so calling it while the AP is up would leave both on.
+void finishScan(int count) {
+    scanning=false;
+    onboarding::Networks results;
+    for(int i=0;i<count;i++) {
+        using onboarding::Security;
+        Security type=Security::Unsupported;
+        switch(WiFi.encryptionType(i)) {
+            case WIFI_AUTH_OPEN: type=Security::Open;break;
+            case WIFI_AUTH_WPA_PSK: case WIFI_AUTH_WPA2_PSK:
+            case WIFI_AUTH_WPA_WPA2_PSK: case WIFI_AUTH_WPA2_WPA3_PSK:
+            case WIFI_AUTH_WPA3_PSK: type=Security::Personal;break;
+            default: break;
+        }
+        results.add(WiFi.SSID(i).c_str(),WiFi.RSSI(i),type);
+    }
+    WiFi.scanDelete();
+    {
+        std::lock_guard<std::mutex> guard(stateLock);
+        nearby=std::move(results);scanFailed=count<0;
+    }
+    openPortal();
+}
+void scanForPortal() {
+    portalActive=false;
+    if(dnsActive){dns.stop();dnsActive=false;}
+    if(mdns){MDNS.end();mdns=false;}
+    if(!WiFi.mode(WIFI_STA)) return finishScan(-1);
+    WiFi.disconnect(false,false);
+    scanStarted=millis();
+    int result=WiFi.scanNetworks(true,false,false,180);
+    if(result==WIFI_SCAN_RUNNING) scanning=true;
+    else finishScan(result);
+}
 void apply(Action action) {
     if(action==Action::None) return;
     if(action==Action::OpenPortal) {
-        attempt=saved;openPortal();return;
+        attempt=saved;scanForPortal();return;
     }
     if(action==Action::Join) {
         portalActive=false;
+        {std::lock_guard<std::mutex> guard(stateLock);nearby=onboarding::Networks{};}
         if(dnsActive){dns.stop();dnsActive=false;}
         if(mdns){MDNS.end();mdns=false;}
         // Never enable STA via begin() while the setup AP is still enabled.
@@ -84,7 +121,7 @@ void apply(Action action) {
         if(!saveNetwork()) {
             Serial.println("Network storage verification failed");
             {std::lock_guard<std::mutex> guard(stateLock);state.boot(false,millis());storageError=true;}
-            attempt=saved;openPortal();return;
+            attempt=saved;scanForPortal();return;
         }
         saved=attempt;
     }
@@ -126,15 +163,28 @@ bool networkPortal(){return portalActive.load();}
 bool networkChanging(){return changing.load();}
 void servePortal(Request* req) {
     if(req->host()!="192.168.4.1" && req->host()!="192.168.4.1:80")return req->redirect(setupUrl);
-    bool failed,canRetry,storage;
+    bool failed,canRetry,storage,scanError;
+    std::string options;
     {
         std::lock_guard<std::mutex> guard(stateLock);
+        options=nearby.options();scanError=scanFailed;
         failed=state.failed();canRetry=networkPortal() && saved.valid();storage=storageError;
     }
     auto out=html(req);
     if(storage)out->print("<aside>Could not save the network. Check controller storage.</aside>");
     else if(failed)out->print("<aside>Could not join Wi-Fi. Check the password, range and network name, or choose another network.</aside>");
-    out->print(portal::form);token(out);out->print(portal::instructions);
+    out->print(portal::intro);
+    if(!options.empty()) {
+        out->print(portal::form);out->print(options.c_str());out->print(portal::password);
+        token(out);out->print(portal::submit);out->print("<details>");
+    } else {
+        out->print(scanError?"<aside>Scan failed. Enter the network name or scan again.</aside>":
+                             "<aside>No visible networks. Enter the name or scan again.</aside>");
+        out->print("<details open>");
+    }
+    out->print(portal::manual);token(out);out->print(portal::submit);
+    out->print(portal::rescan);token(out);out->print("</form>");
+    out->print(portal::instructions);
     if(canRetry){out->print(portal::retry);token(out);out->print("<button class=alt>Retry saved network</button></form>");}
     out->print("<footer><a href='/studio'>Use Tree Studio without joining Wi-Fi</a></footer>");
     out->print(portal::bottom);req->send(out);
@@ -145,6 +195,17 @@ void networkBegin(AsyncWebServer& server,const String& boot) {
     loadNetwork();changing=true;apply(state.boot(saved.valid(),millis()));
     server.on("/wifi/join",HTTP_POST,[](Request* r){join(r,false);});
     server.on("/wifi/retry",HTTP_POST,[](Request* r){join(r,true);});
+    server.on("/wifi/rescan",HTTP_POST,[](Request* r){
+        if(!networkPortal() || !r->hasParam("boot",true) || r->getParam("boot",true)->value()!=bootId)
+            return r->send(403);
+        {
+            std::lock_guard<std::mutex> guard(stateLock);
+            if(changing || webBusy() || !state.schedule(Action::Rescan,millis()))
+                return r->send(409,"text/plain","Finish any scan or upload and try again.");
+            changing=true;
+        }
+        auto out=html(r);out->print(portal::scanning);out->print(portal::bottom);r->send(out);
+    });
     server.on("/wifi/setup",HTTP_POST,[](Request* r){
         if(!r->hasHeader("X-Tree-Boot") || r->getHeader("X-Tree-Boot")->value()!=bootId)return r->send(403);
         std::lock_guard<std::mutex> guard(stateLock);
@@ -157,6 +218,12 @@ void networkBegin(AsyncWebServer& server,const String& boot) {
     });
 }
 void networkTick() {
+    if(scanning) {
+        int count=WiFi.scanComplete();
+        if(count!=WIFI_SCAN_RUNNING) finishScan(count);
+        else if(millis()-scanStarted>9000) finishScan(-1);
+        return;
+    }
     if(retryApAt && int32_t(millis()-retryApAt)>=0)openPortal();
     if(dnsActive)dns.processNextRequest();
     const bool online=!networkPortal() && WiFi.status()==WL_CONNECTED && uint32_t(WiFi.localIP())!=0;

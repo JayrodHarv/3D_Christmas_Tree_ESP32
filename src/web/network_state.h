@@ -8,7 +8,7 @@ inline bool valid(const std::string& ssid,const std::string& password) {
            ssid.find(char(0))==std::string::npos && password.find(char(0))==std::string::npos;
 }
 
-enum class Action { None, OpenPortal, Join, Connected };
+enum class Action { None, OpenPortal, Join, Connected, Rescan };
 // The radio is in just one mode. Give HTTP time to deliver handoff instructions
 // before disabling the network the browser is currently using.
 class State {
@@ -27,9 +27,9 @@ public:
         return enter(saved?Action::Join:Action::OpenPortal,now);
     }
     bool schedule(Action next,uint32_t now) {
-        if(pending!=Action::None || !((portal() && next==Action::Join) ||
+        if(pending!=Action::None || !((portal() && (next==Action::Join || next==Action::Rescan)) ||
             (mode==Action::Connected && next==Action::OpenPortal))) return false;
-        pending=next;since=now;return true;
+        pending=next==Action::Rescan?Action::OpenPortal:next;since=now;return true;
     }
     Action tick(uint32_t now,bool connected) {
         if(pending!=Action::None) {
