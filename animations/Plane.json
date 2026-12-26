@@ -1,0 +1,39 @@
+{
+  "name": "Plane",
+  "duration": 5.8,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Sweep",
+        "params": {
+          "thickness": 0.15
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 731,
+        "period": 5,
+        "loop": "repeat",
+        "gap": 0,
+        "trail": 0.8,
+        "sweep": {
+          "axes": "xyz",
+          "direction": "random"
+        },
+        "drivers": [
+          {
+            "target": "color",
+            "mode": "hsv",
+            "lo": 0,
+            "hi": 360,
+            "saturation": 0.85,
+            "value": 1,
+            "trigger": "loop"
+          }
+        ],
+        "fresh": true
+      }
+    }
+  ]
+}

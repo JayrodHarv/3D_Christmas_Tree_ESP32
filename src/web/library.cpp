@@ -4,10 +4,11 @@
 #include "animation_file.h"
 #include "../anim/anim_player.h"
 #include <rom/crc.h>
-#include "../effects/fx_scheduler.h"
+#include "../anim/scheduler.h"
 #include "../scan/scan.h"
 
 #include <algorithm>
+#include <stock_projects.h>
 
 String animation_path(const String& name) {
     if(!animation_file::validName(name.c_str()) || strlen(name.c_str())!=name.length()) return String();
@@ -56,7 +57,7 @@ String version(File& file) {
 void listProjects(Request* req) {
     auto out = req->beginResponseStream("application/json");
     out->addHeader("Cache-Control", "no-store");
-    out->printf("{\"motionVersion\":2,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
+    out->printf("{\"motionVersion\":2,\"fullTree\":true,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
     bool comma=false;
     for(const auto& name:animation_names()) {
         if(comma) out->print(',');
@@ -105,7 +106,10 @@ void finish(Request* req) {
     req->_tempFile.close();
     File staged = LittleFS.open(STAGE,"r");
     if (!staged || staged.size()!=req->contentLength()) return fail(507,"Incomplete write");
-    if (!animation_file::validProject(staged)) return fail(422,"Invalid animation");
+    if (!animation_file::validProject(staged,[](const char* name){
+        for(const auto& p:stock::projects) if(!strcmp(p.name,name)) return true;
+        return false;
+    })) return fail(422,"Invalid animation");
     staged.close();
     String rev = "new";
     if (LittleFS.exists(path)) {
@@ -127,21 +131,19 @@ bool libraryWriting() {return writer!=nullptr;}
 void register_library(AsyncWebServer& server) {
     if (!LittleFS.exists("/shows")) LittleFS.mkdir("/shows");
     if (LittleFS.exists(STAGE)) LittleFS.remove(STAGE);
-    // Install real, editable JSON projects. Never overwrite a user edit on boot.
-    for(const char* name:background::names) {
-        String path=animation_path(name);
+    // Seed missing files only; on-tree edits and old projects stay intact.
+    for(const auto& project:stock::projects) {
+        String path=animation_path(project.name);
         if(LittleFS.exists(path)) continue;
-        JsonDocument doc;
-        doc["name"]=name;doc["duration"]=5;doc["background"]=name;doc["tracks"].to<JsonArray>();
         File f=LittleFS.open(STAGE,"w");
         if(!f) break;
-        size_t written=serializeJson(doc,f);
+        size_t written=f.print(project.json);
         f.close();
-        if(doc.overflowed() || written!=measureJson(doc) || !LittleFS.rename(STAGE,path)) {
+        if(written!=strlen(project.json) || !LittleFS.rename(STAGE,path)) {
             LittleFS.remove(STAGE);break;
         }
     }
-    if(scheduler_play("Spiral")) scheduler_step(1);
+    if(scheduler_play(coords_loaded?"Spiral":"Rainbow")) scheduler_step(1);
     server.on("/animations",HTTP_GET,listProjects);
     server.on("/animation/play",HTTP_POST,[](Request* req){
         String path=pathFor(req);
@@ -152,7 +154,7 @@ void register_library(AsyncWebServer& server) {
         req->send(200,"text/plain","Playing");
     });
     server.on("/animation/stop",HTTP_POST,[](Request* req){
-        scheduler_stop();effects_set(FX_OFF);
+        scheduler_stop();anim_unload();
         req->send(200,"text/plain","Stopped");
     });
     server.on("/animation",HTTP_GET,readProject);

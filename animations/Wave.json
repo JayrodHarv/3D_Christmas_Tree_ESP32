@@ -1,0 +1,38 @@
+{
+  "name": "Wave",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Wave",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {
+          "cycles": 1,
+          "travel": 40
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": [],
+      "palette": [
+        "#ff0000",
+        "#ffa500",
+        "#ffff00",
+        "#008000",
+        "#0000ff",
+        "#800080"
+      ]
+    }
+  ]
+}

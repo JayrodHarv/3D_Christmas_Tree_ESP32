@@ -11,10 +11,11 @@ int main() {
     assert(!validProject(invalidMotion));
     std::istringstream good(R"({"duration":5,"tracks":[],"background":"Plane"})");
     std::istringstream bad(R"({"duration":5,"tracks":[],"background":"unknown"})");
-    assert(validProject(good) && !validProject(bad));
+    auto known=[](const char* name){return !strcmp(name,"Plane");};
+    assert(validProject(good,known) && !validProject(bad,known));
     for (auto name : {"", "../anim", "x/y", "x.json", " bad", "bad ", "anim?", "abcdefghijklmnopqrstuvwxyz123456789"})
         assert(!validName(name));
-    for (auto name : {"vertical_scan", "spinning_plane", "spheres", "candy_cane_swirl", "plane&sphere"}) {
+    for (auto name : {"Rainbow", "Spiral", "Twinkle", "Wave", "Solid", "Spectrum", "Random Color", "Plane", "vertical_scan", "spinning_plane", "spheres", "candy_cane_swirl", "plane&sphere"}) {
         std::ifstream f(std::string("animations/")+name+".json");
         assert(validProject(f));
     }

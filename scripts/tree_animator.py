@@ -1944,7 +1944,7 @@ class TreeAnimatorApp:
 def main():
     root = tk.Tk()
     app = TreeAnimatorApp(root)
-    example_path = os.path.join(os.path.dirname(__file__), "corrected.json")
+    example_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "corrected.json")
     if os.path.exists(example_path):
         try:
             app.leds, app.leds_norm, app.led_positions, app.transform = load_leds_from_path(example_path)

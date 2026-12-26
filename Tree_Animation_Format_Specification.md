@@ -2,7 +2,7 @@
 
 ## Overview
 
-This format describes keyframe-based animations with geometric objects (tracks) and an optional procedural background. Each file defines a named animation with a fixed duration, containing a list of tracks — one per animated object.
+This format describes keyframe-based animations with geometric and full-tree tracks. Each file defines a named animation with a fixed duration, containing a list of tracks — one per animated object.
 
 ---
 
@@ -20,16 +20,25 @@ This format describes keyframe-based animations with geometric objects (tracks) 
 |------------|----------|----------|-------------|
 | `name`     | string   | yes      | Human-readable animation name |
 | `duration` | number   | yes      | Total animation length in seconds |
-| `tracks`   | array    | yes      | Array of Track objects; may be empty with a background |
-| `background` | string | no | Tree Studio native generator below the lowest layer |
+| `tracks`   | array    | yes      | One track per object |
 
-### Tree Studio backgrounds
+### Full-tree tracks
 
-```json
-{"name":"Plane","duration":5,"background":"Plane","tracks":[]}
-```
+`ambient` covers every LED. With no parameters it displays the selected color. For a moving gradient, use white as the tint and animate any of these `params`:
 
-Omit `background` for black. Allowed values: `Spiral`, `Rainbow`, `Spectrum`, `Twinkle`, `Wave`, `Plane`, `Solid` (white), `Random Color` (chosen at playback start). The renderer runs continuously as keyframes loop. Plane chooses an axis, direction and color each sweep; unlike the keyframed `plane` shape it has no fixed path. The file name does not select the generator. Older Python editors do not implement this optional field.
+| Parameter | Meaning |
+|---|---|
+| `rate` | Hue cycles per second |
+| `stride` | Hue steps per LED (256 steps per turn) |
+| `cycles` | Color cycles across the strand |
+| `travel` | Strand offset speed in LEDs per second |
+| `azimuth` | Color cycles around the vertical axis (requires coordinates) |
+| `shade` | Base dimming amount |
+| `sparkle` | Flash rate per LED per second |
+
+An optional track-level `palette` contains 1–8 `#RRGGBB` colors. See [Wave](animations/Wave.json) for a moving palette and [Plane](animations/Plane.json) for a spatial sweep. Static tracks can provide a pose directly on `obj` with `keyframes: []`.
+
+For legacy projects, Tree Studio and the player expand a named `background` into preset tracks on layer −1. New projects store the actual tracks instead. Use Tree Studio rather than the legacy Python editor for full-tree and motion tracks.
 
 ---
 
@@ -77,7 +86,7 @@ The `obj` field defines the object's id and shape type.
 | Field         | Type    | Required | Description |
 |---------------|---------|----------|-------------|
 | `obj_id`      | string  | yes      | Unique identifier for this object within the animation (e.g. `"plane_0"`, `"sphere_1"`) |
-| `shape`       | string  | yes      | Shape type. One of: `"plane"`, `"sphere"`, `"cone"` |
+| `shape`       | string  | yes      | Shape type. One of: `"plane"`, `"sphere"`, `"cone"`, `"spiral"`, `"ambient"` |
 
 ---
 

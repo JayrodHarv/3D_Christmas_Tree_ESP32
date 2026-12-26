@@ -1,6 +1,6 @@
-#include "fx_scheduler.h"
-#include "../anim/anim_player.h"
-#include "../anim/shuffle.h"
+#include "scheduler.h"
+#include "anim_player.h"
+#include "shuffle.h"
 #include "../scan/scan.h"
 #include <mutex>
 
@@ -100,10 +100,10 @@ bool scheduler_pause(bool hold) {
 }
 void scheduler_power() {
     std::lock_guard<std::mutex> guard(queueLock);
-    if(scan_state()!=SCAN_IDLE || anim_is_playing() || current_effect!=FX_OFF) {
+    if(scan_state()!=SCAN_IDLE || anim_is_playing()) {
         resumeAuto=running;running=false;
         if(scan_state()!=SCAN_IDLE) scan_stop();
-        effects_set(FX_OFF);
+        anim_unload();
     } else {
         const bool ready=!startFile(resumeName,false) || advance(1);
         running=ready && resumeAuto;
@@ -165,7 +165,7 @@ void scheduler_status(JsonDocument& doc) {
         : names[(position(current,1)+1)%names.size()];
     uint32_t elapsed=queueTime()-started;
     doc["paused"]=anim_is_paused();
-    doc["powered"]=current.length()>0 || current_effect!=FX_OFF || scan_state()!=SCAN_IDLE;
+    doc["powered"]=current.length()>0 || scan_state()!=SCAN_IDLE;
     doc["position_seconds"]=anim_current_time();
     doc["elapsed_seconds"]=anim_elapsed();
     doc["run_seed"]=anim_seed();

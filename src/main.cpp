@@ -2,8 +2,7 @@
 #include <LittleFS.h>
 #include "config.h"
 #include "leds/leds.h"
-#include "effects/effects.h"
-#include "effects/fx_scheduler.h"
+#include "anim/scheduler.h"
 #include "ir/ir.h"
 #include "web/web.h"
 #include "web/network.h"
@@ -16,7 +15,6 @@ void setup() {
 
     loadTreeSettings();
     leds_init();
-    effects_init();
     ir_init();
     scan_init();
     scheduler_duration(treeSettings.autoplay);
@@ -34,8 +32,7 @@ void loop() {
         scan_tick();       // scan takes over LED control
     } else {
         scheduler_tick();
-        if(anim_is_playing()) anim_tick();
-        else effects_run();
+        anim_tick();
     }
     const uint32_t budget=1000/treeSettings.fps, spent=millis()-frameStart;
     delay(spent<budget ? budget-spent : 1);

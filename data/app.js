@@ -1,9 +1,11 @@
 // Offline examples mirror the regular JSON files installed by the tree on boot.
-const backgrounds=['Spiral','Rainbow','Spectrum','Twinkle','Wave','Plane','Solid','Random Color'];
+// Generated from animations/*.json by scripts/bundle_presets.py.
+const stockProjects={"Spiral":{"name":"Spiral","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spiral","pos":[0,0,1],"params":{"azimuth":1,"rate":0.3,"shade":0.5},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Rainbow":{"name":"Rainbow","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Rainbow","pos":[0,0,1],"params":{"stride":7,"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Spectrum":{"name":"Spectrum","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spectrum","pos":[0,0,1],"params":{"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Twinkle":{"name":"Twinkle","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Twinkle","pos":[0,0,1],"params":{"sparkle":0.12},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Wave":{"name":"Wave","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Wave","pos":[0,0,1],"params":{"cycles":1,"travel":40},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"palette":["#ff0000","#ffa500","#ffff00","#008000","#0000ff","#800080"]}]},"Plane":{"name":"Plane","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"xyz","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}],"fresh":true}}]},"Solid":{"name":"Solid","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Solid","pos":[0,0,1],"params":{},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Random Color":{"name":"Random Color","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Random Color","pos":[0,0,1],"params":{},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"motion":{"seed":57,"fresh":true,"period":5,"loop":"repeat","gap":0,"trail":0,"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":1,"value":1,"trigger":"start"}]}}]}};
+const backgrounds=Object.keys(stockProjects);
 const examples=[...backgrounds,'Candy Cane Swirl','Random Plane Scan'].sort();
 function example(name) {
   if(name==='Random Plane Scan') return Animator.load({"name":"Random Plane Scan","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"angle","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}]}}]});
-  return name==='Candy Cane Swirl'?bundledExample():{name,duration:5,background:name,tracks:[]};
+  return name==='Candy Cane Swirl'?bundledExample():Animator.load(JSON.parse(JSON.stringify(stockProjects[name])));
 }
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -72,7 +74,7 @@ function shuffleBag() {
 function createConsole() {
   const $=id=>document.getElementById(id);
   const canvas=$('miniTree'),ctx=canvas.getContext('2d');
-  let points=bundledPoints(),renderer=Animator.preview(points),mapRequested=false;
+  let points=bundledPoints(),mapRequested=false;
   let rate=1,deviceRate=1,posting=false,pendingRate=null;
   const speed=$('playbackRate'),pickMovie=shuffleBag();
   function displayRate(value) {
@@ -97,7 +99,7 @@ function createConsole() {
     } catch(err) {log(err.message,'err');}
     finally {posting=false;fetchStatus();}
   };
-  let runSeed,paused=false,heldMs=0,powered=true,level=175,solid,animation='',project=null,lastName='Spiral';
+  let runSeed,paused=false,heldMs=0,powered=true,level=175,animation='',project=null,lastName='Spiral';
   let raf,previous=0,time=0,visible=false,revision=0;
   let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
   $('freeze').hidden=!frozen;
@@ -130,7 +132,7 @@ function createConsole() {
     $('pauseMovie').textContent=paused?'Resume':'Pause';
     $('pauseMovie').classList.toggle('resume',paused);
     $('playSource').textContent=paused?'Paused':powered?'Now playing':'Power';
-    $('s-effect').textContent=animation || (powered?'Manual color':'Off');
+    $('s-effect').textContent=animation || (powered?'LED test':'Off');
     paintPlaying(animation);
     draw();
   }
@@ -140,23 +142,23 @@ function createConsole() {
     if(Number.isFinite(data.speed)) deviceRate=data.speed;
     if(!posting && !speed.matches(':active')) displayRate(deviceRate);
     if(!data.coords_loaded && mapRequested) {
-      mapRequested=false;points=bundledPoints();renderer=Animator.preview(points);
+      mapRequested=false;points=bundledPoints();
     }
     if(data.coords_loaded && !mapRequested) {
       mapRequested=true;
       fetch('/animation/coordinates',{cache:'no-store'}).then(res=>res.json()).then(map=>{
         points=Animator.normalize((map.leds??map).slice(0,data.coord_count));
-        renderer=Animator.preview(points);renderer.sync(data.plane);
+
       }).catch(()=>{mapRequested=false;});
     }
-    solid=data.solid;
+
     const wasPaused=paused,wasPowered=powered;
-    powered=data.powered??(!!name || !!solid);
+    powered=data.powered??(!!name);
     paused=!!data.paused && !!name;
     if(wasPaused!==paused || wasPowered!==powered) schedule();
-    if(name!==animation) {renderer=Animator.preview(points);time=0;}
+    if(name!==animation) {time=0;}
     if(Number.isFinite(data.position_seconds) && (!wasPaused || !paused || name!==animation)) time=data.elapsed_seconds??data.position_seconds;
-    if(data.plane && !frozen && (!wasPaused || !paused || name!==animation)) renderer.sync(data.plane);
+
     if(!$('brightness-slider').matches(':active') && Number.isFinite(data.brightness)) brightness(data.brightness);
     if(name!==animation || data.run_seed!==runSeed) {
       runSeed=data.run_seed;
@@ -199,7 +201,7 @@ function createConsole() {
     if(name) lastName=name;
     else autoplay=false;
     project=name?Animator.forPlayback(example(name),Math.floor(Math.random()*2147483648)):null;
-    renderer=Animator.preview(points);paint();localQueue(true);
+    paint();localQueue(true);
   }
   function action(command) {
     if(!offline) return cmd(command);
@@ -232,16 +234,16 @@ function createConsole() {
   $('brightness-slider').oninput=e=>{brightness(e.target.value);if(!offline) onBrightnessSlide(e.target.value);};
   $('brightness-slider').onchange=e=>{if(!offline) onBrightnessCommit(e.target.value);};
 
-  function draw(delta=0) {
+  function draw() {
     if(!visible) return;
     const movie=powered?project:null,coords=points;
-    const colors=movie?renderer.render(movie,time%movie.duration,delta,solid,time):null;
+    const colors=movie?Animator.frame(movie,time%movie.duration,points,null,time):null;
     const label=!powered?'Off':paused?'Paused':animation&&!project?'Loading preview…':'Animation preview';
     if($('screenLabel').textContent!==label) $('screenLabel').textContent=label;
     ctx.clearRect(0,0,560,520);
     for(let i=0;i<coords.length;i++) {
       const [x,y,z]=coords[i],px=280+212*(.9*x-.435*y),py=475-214*(z+.14*y);
-      const rgb=colors?.[i]||(!animation && powered?solid:null);
+      const rgb=colors?.[i];
       const tint=rgb?(Math.max(...rgb)>5?`rgb(${rgb.map(Math.round).join(',')})`:null):null;
       ctx.fillStyle=tint||'#384054';
       if(tint) {
@@ -256,7 +258,7 @@ function createConsole() {
     if(!visible||frozen||paused||!powered) return;
     if(now-previous>=33) {
       const delta=Math.min(.1,(now-previous)/1000)*rate;
-      time+=delta;previous=now;draw(delta);
+      time+=delta;previous=now;draw();
     }
     raf=requestAnimationFrame(frame);
   }
@@ -475,6 +477,9 @@ const Animator = (() => {
   const {sin,cos,PI,hypot,min,max,sqrt} = Math;
   const clamp = (n,lo=0,hi=1) => min(hi,max(lo,n));
   const ranges = {
+    ambient: {rate:[0,-5,5,'Hue cycles/s'], stride:[0,-128,128,'Hue step / 256'], cycles:[0,-20,20,'Strand cycles'],
+      travel:[0,-500,500,'LEDs/s'], azimuth:[0,-10,10,'Angular turns'], shade:[0,0,1,'Base dimming'],
+      sparkle:[0,0,5,'Flashes/LED/s']},
     sphere: {"radius": [0.2, 0.01, 1.5, "Radius"], "falloff": [0.05, 0.001, 0.5, "Falloff"]},
     plane: {"thickness": [0.05, 0.001, 1.5, "Thickness"], "yaw_deg": [0.0, -360, 360, "Yaw (°)"], "pitch_deg": [0.0, -360, 360, "Pitch (°)"]},
     cone: {"base_radius": [0.3, 0.01, 1.5, "Base Radius"], "height": [0.6, 0.01, 2.0, "Height"], "falloff": [0.04, 0.001, 0.3, "Falloff"], "dir_x": [0.0, -1, 1, "Dir X"], "dir_y": [0.0, -1, 1, "Dir Y"], "dir_z": [-1.0, -1, 1, "Dir Z"]},
@@ -508,7 +513,7 @@ const Animator = (() => {
   // Stable stream IDs shared with motion.h: changing another driver never reshuffles this one.
   const streams=["x","y","z","opacity","radius","falloff","thickness","yaw_deg","pitch_deg","base_radius","height","dir_x","dir_y","dir_z","turns","tube_radius","phase","color"];
   const positionKeys=['x','y','z'];
-  const limits=shape=>({x:[.5,0,1,'X · fraction'],y:[.5,0,1,'Y · fraction'],z:[.5,0,1,'Z · fraction'],opacity:[1,0,1,'Opacity'],...ranges[shape]});
+  const limits=shape=>({x:[.5,0,1,'X · fraction'],y:[.5,0,1,'Y · fraction'],z:[.5,0,1,'Z · fraction'],opacity:[1,0,1,'Opacity'],...(shape==='ambient'?{}:ranges[shape])});
   function validateMotion(m,shape) {
     const valid=(v,l,h)=>Number.isFinite(v)&&v>=l&&v<=h;
     const require=ok=>check(ok,'Invalid motion settings for '+shape);
@@ -656,7 +661,14 @@ const Animator = (() => {
     check(Array.isArray(a?.tracks) && Number.isFinite(a.duration) && a.duration>0);
     check(typeof (a.name??'Animation')==='string');
     check(a.background===undefined || backgrounds.includes(a.background),'Unknown animation background');
-    return {...(a.background?{background:a.background}:{}),name:a.name??'Animation',duration:a.duration,tracks:a.tracks.map(({obj,keyframes=[],motion},i)=>{
+    // Import older named backgrounds as ordinary editable bottom tracks.
+    const tracks=a.tracks.slice();
+    if(a.background) for(const tr of JSON.parse(JSON.stringify(stockProjects[a.background].tracks))) {
+      tr.obj.layer=-1;
+      for(const k of tr.keyframes||[]) k.state.layer=-1;
+      tracks.push(tr);
+    }
+    return {name:a.name??'Animation',duration:a.duration,tracks:tracks.map(({obj,keyframes=[],motion,palette},i)=>{
       const {shape,obj_id=shape+'_'+i} = obj;
       check(Object.hasOwn(ranges,shape) && typeof obj_id==='string','Unknown object type or invalid name');
       check(Array.isArray(keyframes));
@@ -667,7 +679,10 @@ const Animator = (() => {
       // Older files can put a static pose directly on obj instead of a key.
       const staticPose=['pos','color','params','visible','layer'].some(k=>Object.hasOwn(obj,k));
       if(!keys.length && staticPose) keys.push({time:0,state:state(shape,obj)});
-      return {obj:{shape,obj_id},keyframes:keys,...(motion===undefined?{}:{motion:validateMotion(motion,shape)})};
+      if(palette!==undefined) check(shape==='ambient' && Array.isArray(palette) && palette.length>0 && palette.length<=8 &&
+        palette.every(v=>typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)),'Invalid full-tree palette');
+      return {obj:{shape,obj_id},keyframes:keys,...(palette?{palette:palette.slice()}:{}),
+        ...(motion===undefined?{}:{motion:validateMotion(motion,shape)})};
     })};
   }
   // Python rounds exact halves to even.
@@ -709,6 +724,7 @@ const Animator = (() => {
   // Prepare once per object, not per LED.
   function influence(shape,p) {
     const fade=d=>clamp(1-d/max(.001,p.falloff));
+    if(shape==='ambient') return ()=>1;
     if(shape==='sphere') return (x,y,z)=>fade(hypot(x,y,z)-p.radius);
     if(shape==='spiral') {
       const path=helix(p);
@@ -727,13 +743,32 @@ const Animator = (() => {
       return fade(sqrt(max(0,x*x+y*y+z*z-d*d))-d/p.height*p.base_radius);
     };
   }
+  function ambientColor(p,elapsed,count,tint,palette) {
+    const freq=p.stride/256+p.cycles/count;
+    const colors=palette?.map(hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16)));
+    return (i,x,y,z)=>{
+      let hue=elapsed*p.rate+(i-p.travel*elapsed)*freq,level=1-p.shade*(1-clamp(z/2));
+      if(p.azimuth) hue+=p.azimuth*(Math.atan2(x,y)/(2*PI)+.5);
+      if(p.sparkle>0) {
+        const clock=elapsed*p.sparkle+sample(0,21,i),event=Math.floor(clock);
+        level*=Math.exp(-5*(clock-event)/p.sparkle);
+        hue+=sample(i,22,event);
+      }
+      hue-=Math.floor(hue);
+      if(colors) return colors[Math.floor(hue*colors.length+1e-6)%colors.length].map((v,j)=>v*tint[j]*level/255);
+      if(!freq&&!p.rate&&!p.azimuth&&!p.sparkle) return tint.map(v=>v*level);
+      return [0,4,2].map((k,j)=>tint[j]*level*clamp(Math.abs((6*hue+k)%6-3)-1));
+    };
+  }
   function frame(project,t,points,base,elapsed=t) {
     const groups=new Map();
     for(const track of project.tracks) {
       const time=track.motion?elapsed:t,s=resolve(track,time,points);
       if(!s.visible) continue;
       if(!groups.has(s.layer)) groups.set(s.layer,[]);
-      groups.get(s.layer).push({light:exposure(track,time,points,s),color:rgb(s.color,s.phase??t/project.duration)});
+      const color=rgb(s.color,s.phase??t/project.duration);
+      const field=track.obj.shape==='ambient'?ambientColor(s.params,elapsed,points.length,color,track.palette):null;
+      groups.get(s.layer).push({light:exposure(track,time,points,s),color,field});
     }
     const layers=[...groups.keys()].sort((a,b)=>a-b).map(k=>groups.get(k));
     return points.map(([x,y,z],i)=>{
@@ -741,10 +776,11 @@ const Animator = (() => {
       for(const layer of layers) {
         const sum=[0,0,0];
         let coverage=0;
-        for(const {light,color} of layer) {
+        for(const {light,color,field} of layer) {
+          const pixel=field?field(i,x,y,z):color;
           const b=light(x,y,z);
           coverage=max(coverage,b);
-          for(let j=0;j<3;j++) sum[j]+=b*color[j];
+          for(let j=0;j<3;j++) sum[j]+=b*pixel[j];
         }
         for(let j=0;j<3;j++) out[j]=out[j]*(1-coverage)+min(255,sum[j]);
       }
@@ -765,76 +801,8 @@ const Animator = (() => {
     }
     return direction<0 ? previous : undefined;
   }
-  // Built-in Plane is independent of the editor's keyframed plane shape.
-  // Match fx_plane.cpp: a random axis, direction and hue per traversal.
-  function sweep(points) {
-    const axes=[0,1,2].map(axis=>{
-      const values=points.map(p=>p[axis]),lo=min(...values),hi=max(...values);
-      return values.map(v=>hi===lo?0:2*(v-lo)/(hi-lo)-1);
-    });
-    const trail=new Float32Array(points.length);
-    let state;
-    function spawn() {
-      const direction=Math.random()<.5?-1:1;
-      const hue=rgb({mode:'channel',channel:'channel6'},Math.random());
-      const white=Math.random()*55;
-      state={direction,position:-direction,axis:Math.floor(Math.random()*3),
-        rgb:hue.map(c=>Math.round(white+c*(1-white/255)))};
-      trail.fill(0);
-    }
-    function sync(next) {
-      if(!next || !axes[next.axis] || !vector(next.rgb)) return;
-      if(next.serial!==state.serial || next.axis!==state.axis || next.direction!==state.direction) trail.fill(0);
-      state={...next};
-    }
-    function advance(dt) {
-      // Substep so slower preview frames do not skip the edge of the band.
-      const steps=max(1,Math.ceil(dt*60)), step=dt/steps;
-      for(let n=0;n<steps;n++) {
-        state.position+=state.direction*(state.speed??.4)*step;
-        if(state.direction*state.position>=1 && !trail.some(v=>v>10/255)) spawn();
-        const width=state.width??.15,fade=(1-(state.fade??15)/256)**(60*step);
-        axes[state.axis].forEach((v,i)=>{
-          const distance=Math.abs(v-state.position);
-          trail[i]=distance<width ? 1-distance/width : state.trail===false?0:trail[i]*fade;
-        });
-      }
-      return axes[state.axis].map((_,i)=>state.rgb.map(c=>c*trail[i]));
-    }
-    spawn();return {advance,sync,spawn};
-  }
-  // Each preview owns its random state, separate from keyframe time and camera redraws.
-  function preview(points) {
-    const plane=sweep(points),hue=t=>rgb({mode:'channel',channel:'channel6'},t%1);
-    const random=hue(Math.random()),stars=points.map(()=>[0,0,0]);
-    const wave=[[255,0,0],[255,165,0],[255,255,0],[0,128,0],[0,0,255],[128,0,128]];
-    let steps=0,elapsed=0;
-    function render(movie,t,dt=0,solid,absolute=t) {
-      dt=clamp(dt,0,.5);elapsed+=dt;
-      const phase=elapsed*.3;
-      let base;
-      switch(movie.background) {
-        case 'Plane':base=plane.advance(dt);break;
-        case 'Twinkle':
-          steps+=dt*60;
-          while(steps>=1) {
-            steps--;
-            for(const led of stars) for(let c=0;c<3;c++) led[c]*=.92;
-            stars[Math.floor(Math.random()*stars.length)]=hue(Math.random());
-          }
-          base=stars;break;
-        case 'Spiral':base=points.map(([x,y,z])=>hue(Math.atan2(x,y)/(2*Math.PI)+.5+phase).map(v=>v*(.5+.25*z)));break;
-        case 'Rainbow':base=points.map((_,i)=>hue(phase+i*7/256));break;
-        case 'Spectrum':base=points.map(()=>hue(phase));break;
-        case 'Wave':base=points.map((_,i)=>wave[Math.floor(((i-elapsed*40)%points.length+points.length)%points.length*6/points.length)]);break;
-        case 'Solid':base=points.map(()=>solid||[255,255,255]);break;
-        case 'Random Color':base=points.map(()=>solid||random);break;
-      }
-      return base && !movie.tracks.length?base:frame(movie,t,points,base,absolute);
-    }
-    return {render,sync:plane.sync};
-  }
-  return {forPlayback,resolve,exposure,limits,validateMotion,preview,sweep,influence,adjacent,ranges,normalize,load,serialize,state,at,rgb,axis,helix,frame,clamp};
+
+  return {forPlayback,resolve,exposure,limits,validateMotion,influence,adjacent,ranges,normalize,load,serialize,state,at,rgb,axis,helix,frame,clamp};
 })();
 
 function paintPlaying(name) {
@@ -919,7 +887,7 @@ function createEditor() {
   // Bundled snapshots allow first use without a server or a file picker.
   const defaultPoints=bundledPoints();
   let points=defaultPoints, source='corrected.json';
-  let project=bundledExample(),preview,previewProject,previewPoints,previewBase,previewTime=0;
+  let project=bundledExample();
   let selected=0,t=0,zoom=1,playing=false,raf,last,filename='',dirty=false;
   const undo=[],redo=[];
   const track=()=>project.tracks[selected];
@@ -1100,6 +1068,7 @@ function createEditor() {
   }
   function storeTree(copyName=null) {
     if(!catalog) {note('Refresh the library or save to your computer.',true);return;}
+    if(project.tracks.some(tr=>tr.obj.shape==='ambient') && !catalog.fullTree) return note('Update the tree firmware for full-tree tracks, or save to computer.',true);
     if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) return note('Update the tree firmware for random angles, or save to computer.',true);
     if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) return note('Update the tree firmware for Motion playback, or save to computer.',true);
     const updating=copyName===null && binding?.kind==='tree';
@@ -1142,11 +1111,18 @@ function createEditor() {
     if($('destination').value==='tree') storeTree(name);else saveComputer(name);
   };
   $('title').onchange=e=>change(()=>{project.name=e.target.value;filename='';});
-  for(const name of backgrounds) $('background').add(new Option(name==='Plane'?'Plane · random sweep':name,name));
-  $('background').onchange=e=>change(()=>{
-    if(e.target.value) project.background=e.target.value;
-    else delete project.background;
-  });
+  for(const name of backgrounds) $('background').add(new Option(name,name));
+  $('background').onchange=e=>{
+    const name=e.target.value;if(!name)return;
+    e.target.value='';
+    change(()=>{
+      const layer=Math.min(0,...project.tracks.flatMap(tr=>tr.keyframes.map(k=>k.state.layer)))-1;
+      for(const tr of example(name).tracks) {
+        for(const k of tr.keyframes) k.state.layer=layer;
+        append(tr);
+      }
+    });
+  };
   $('duration').onchange=e=>{
     const d=e.target.valueAsNumber;
     if(!(d>0)) return refresh();
@@ -1181,7 +1157,7 @@ function createEditor() {
   for(const id of ['visible','layer','mode','rgb','channel']) $(id).onchange=e=>change(()=>{
     const s=ensureKey(),v=e.target.value;
     if(id==='visible') s.visible=e.target.checked;
-    else if(id==='layer') s.layer=clamp(Math.round(+v),0,99);
+    else if(id==='layer') s.layer=clamp(Math.round(+v),-99,99);
     else if(id==='rgb') s.color.rgb=v.slice(1).match(/../g).map(h=>parseInt(h,16));
     else s.color[id]=v;
   });
@@ -1210,7 +1186,8 @@ function createEditor() {
       }
       fields.push({slider,number,group,key});
     }
-    ['X','Y','Z'].forEach((label,i)=>field('pos'+label,[0,i===2?0:-2,i===2?3:2,label],'pos',i));
+    $('position').previousElementSibling.hidden=shape==='ambient';
+    if(shape!=='ambient') ['X','Y','Z'].forEach((label,i)=>field('pos'+label,[0,i===2?0:-2,i===2?3:2,label],'pos',i));
     for(const [key,info] of Object.entries(ranges[shape])) field(key,info,'params',key);
   }
   // Keep editable base keys separate from the resolved poses used for drawing.
@@ -1342,6 +1319,14 @@ function createEditor() {
     el(seed,'small','The editor keeps the seed fixed for scrubbing. New each start varies the sequence in Controls and on the tree.');
     button(parent,'Remove motion',()=>change(()=>{delete tr.motion;}));
   }
+  $('paletteInput').onchange=e=>{
+    const colors=e.target.value.trim().split(/\s+/).filter(Boolean);
+    if(colors.length>8 || colors.some(v=>!/^#[0-9a-f]{6}$/i.test(v))) {
+      e.target.value=(track().palette||[]).join(' ');
+      return note('Use up to eight #RRGGBB colors separated by spaces.',true);
+    }
+    change(()=>{if(colors.length) track().palette=colors;else delete track().palette;});
+  };
   function inspect() {
     const tr=track(),shape=tr?.obj.shape;
     $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
@@ -1351,6 +1336,8 @@ function createEditor() {
     $('delKey').disabled=!current();$('objectType').textContent=shape||'Objects';
     if(!tr) { $('auto').textContent='';$('time').value=+t.toFixed(3);return; }
     if(shape!==builtShape) buildFields(shape);
+    $('bandColors').hidden=shape!=='ambient';
+    if(document.activeElement!==$('paletteInput')) $('paletteInput').value=(tr.palette||[]).join(' ');
     const s=at(tr,t);
     $('objectName').value=tr.obj.obj_id;$('visible').checked=s.visible;$('layer').value=s.layer;
     $('mode').value=s.color.mode;$('channel').value=s.color.channel;
@@ -1606,6 +1593,7 @@ function createEditor() {
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoomView(e.deltaY<0?1.1:1/1.1);},{passive:false});
   const cross=([a,b,c],[x,y,z])=>[b*z-c*y,c*x-a*z,a*y-b*x];
   function wireframe(shape,{params:p,pos},line) {
+    if(shape==='ambient') return;
     const origin=[0,0,0];
     const stroke=(path,color='#a89bffc9')=>line(path.map(q=>q.map((x,i)=>x+pos[i])),color);
     const arc=(fn,end=2*PI)=>Array.from({length:65},(_,i)=>fn(i/64*end));
@@ -1651,13 +1639,7 @@ function createEditor() {
     if($('grid').checked) for(const [label,q] of [['X',[1,0,0]],['Y',[0,1,0]],['Z',[0,0,2]]]) {
       line([[0,0,0],q],'#454d63');const [x,y]=projectPoint(q);ctx.fillText(label,x+4,y-4);
     }
-    if(project!==previewProject || points!==previewPoints || project.background!==previewBase) {
-      preview=Animator.preview(points);previewProject=project;previewPoints=points;
-      previewBase=project.background;previewTime=0;
-    }
-    const delta=t-previewTime+(playing && t<previewTime?project.duration:0);
-    previewTime=t;
-    const colors=preview.render(project,t,delta,undefined,absoluteTime());
+    const colors=Animator.frame(project,t,points,null,absoluteTime());
     const dots=hits=points.map((q,i)=>[...projectPoint(q),colors[i],q]).sort((a,b)=>b[2]-a[2]);
     function dot(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.fill();}
     const size=clamp(s*.019,2,6);
@@ -1673,8 +1655,7 @@ function createEditor() {
   }
   function refresh() {
     showOrigin();
-    $('background').value=project.background||'';
-    $('empty').textContent=project.background?'Press Play to preview the background. Add an object to animate over it.':'Choose a background or add an object, then move the playhead and edit a property to create a keyframe.';
+    $('empty').textContent='Add a preset or an object, then move the playhead and edit a property to create a keyframe.';
     $('title').value=project.name;$('duration').value=project.duration;$('time').max=project.duration;
     $('ledInfo').textContent=points.length+' LEDs · '+source;
     $('defaultLED').hidden=points===defaultPoints;

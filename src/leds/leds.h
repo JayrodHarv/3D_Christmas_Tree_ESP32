@@ -17,5 +17,7 @@ extern bool      coords_loaded;
 extern bool      coords_stored;
 
 // ── API ───────────────────────────────────────────────────────────────────────
+extern uint8_t brightness;
+void set_brightness(int value);
 void leds_init();
 bool leds_load_coords();

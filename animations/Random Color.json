@@ -1,0 +1,46 @@
+{
+  "name": "Random Color",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Random Color",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {},
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 57,
+        "fresh": true,
+        "period": 5,
+        "loop": "repeat",
+        "gap": 0,
+        "trail": 0,
+        "drivers": [
+          {
+            "target": "color",
+            "mode": "hsv",
+            "lo": 0,
+            "hi": 360,
+            "saturation": 1,
+            "value": 1,
+            "trigger": "start"
+          }
+        ]
+      }
+    }
+  ]
+}

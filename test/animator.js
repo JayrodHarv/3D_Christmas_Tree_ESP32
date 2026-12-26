@@ -46,23 +46,16 @@ assert.equal(engine.adjacent(track,0,1,2),2);
 assert.equal(engine.adjacent(track,2,-1,2),0);
 assert.equal(engine.adjacent(track,0,1,1),undefined);
 assert.equal(engine.adjacent(undefined,0,1,2),undefined);
-// Plane is a translating band, not a rotating plane through the origin.
-const sweep=engine.sweep([[0,0,0],[0,1,1],[0,0,2]]);
-sweep.sync({axis:2,direction:1,position:-1,rgb:[255,0,0]});
-assert.equal(sweep.advance(0)[0][0],255);
-assert.equal(sweep.advance(2.5)[1][0],255);
-assert.equal(sweep.advance(0)[2][0],0);
-const faded=sweep.advance(.4)[1][0];
-assert(faded>0 && faded<40);
-sweep.sync({axis:1,direction:-1,position:1,rgb:[0,255,0]});
-assert.equal(sweep.advance(0)[1][1],255);
-assert.equal(sweep.advance(0)[0][1],0);
+// The stock plane now uses the same deterministic rule as user projects.
+const sweep=engine.load(read('animations/Plane'));
+sweep.tracks[0].motion.sweep={axes:'z',direction:'forward'};
+const pixels=t=>engine.frame(sweep,t,[[0,0,0],[0,1,1],[0,0,2]]).map(c=>Math.max(...c));
+assert.equal(pixels(0)[0],255);
+assert.equal(pixels(2.5)[1],255);
+assert.equal(pixels(2.5)[2],0);
+assert(pixels(2.9)[1]>0 && pixels(2.9)[1]<255);
+assert.equal(pixels(5)[2],255);
 console.log('Animation engine checks passed');
-for(const background of ['Plane','Rainbow','Solid','Spectrum','Spiral','Wave','Twinkle','Random Color']) {
-  const movie=engine.load({name:'Custom',background,duration:5,tracks:[]});
-  assert.equal(JSON.parse(engine.serialize(movie)).background,background);
-  assert.equal(engine.preview(points).render(movie,1,.05).length,points.length);
-}
 assert.throws(()=>engine.load({duration:1,background:'unknown',tracks:[]}));
 assert.deepEqual(Array.from(engine.frame({tracks:[]},0,[[0,0,0]],[[10,20,30]])[0]),[10,20,30]);
 // Reading the next title must not consume it or change playback order.

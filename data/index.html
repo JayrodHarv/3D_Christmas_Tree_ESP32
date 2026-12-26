@@ -27,7 +27,7 @@
     <div class="tools project">
       <span id="origin"></span>
       <input id="title" aria-label="Animation name">
-      <label>Background <select id="background"><option value="">None</option></select></label>
+      <label>Preset <select id="background"><option value="">Add below</option></select></label>
       <label>Duration <input id="duration" type="number" min="0" step="0.5"> s</label>
       <div class="group"><button id="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6"/></svg></button><button id="redo" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6m6-6H10a6 6 0 0 0-6 6"/></svg></button></div>
       <button id="save" title="Download a JSON copy to this computer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save to computer</button>
@@ -51,11 +51,11 @@
       </section>
       <aside>
         <div class="tools"><strong>Inspector</strong><span id="objectType"></span>
-          <select id="add" aria-label="Add object"><option value="">＋ Add object</option><option value="sphere">Sphere</option><option value="plane">Plane</option><option value="cone">Cone</option><option value="spiral">Spiral</option></select></div>
+          <select id="add" aria-label="Add object"><option value="">＋ Add object</option><option value="ambient">Full tree</option><option value="sphere">Sphere</option><option value="plane">Plane</option><option value="cone">Cone</option><option value="spiral">Spiral</option></select></div>
         <p id="empty">Add an object to start. Move the playhead and edit a property to create another keyframe.</p>
         <div id="props">
           <div class="tools"><input id="objectName" aria-label="Track name"><button id="duplicate" aria-label="Duplicate track" title="Duplicate track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button><button id="remove" aria-label="Delete track" title="Delete track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></svg></button></div>
-          <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Layer <input id="layer" type="number" min="0" max="99"></label></div>
+          <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Layer <input id="layer" type="number" min="-99" max="99"></label></div>
 
           <div class="inspectorTabs"><button id="baseTab" aria-pressed="true">Keyframes</button><button id="motionTab" aria-pressed="false">Motion</button></div>
           <div id="motionPanel" hidden>
@@ -68,6 +68,7 @@
             <input id="rgb" type="color" aria-label="RGB color"><select id="channel" aria-label="Channel"></select></div>
           <strong>Position</strong><div id="position"></div>
           <strong>Shape</strong><div id="params"></div>
+          <label hidden id="bandColors">Palette · up to 8 hex colors<input type="text" id="paletteInput" placeholder="#ff0000 #00ff00 #0000ff"></label>
           </div>
         </div>
       </aside>

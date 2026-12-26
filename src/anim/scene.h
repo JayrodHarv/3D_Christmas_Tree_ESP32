@@ -1,5 +1,4 @@
 #pragma once
-#include "background.h"
 #include "motion.h"
 // Hardware-independent Tree Studio playback. No allocation during rendering.
 #include <ArduinoJson.h>
@@ -13,7 +12,12 @@ constexpr int maxTracks=32, maxKeys=64;
 constexpr float rad=0.01745329252f;
 struct Vec { float x,y,z; };
 enum Shape { sphere, plane, cone, spiral, ambient };
+// Full-tree color fields share the same interpolation and layering as shapes.
+struct Field {
+    float rate,stride,cycles,travel,azimuth,shade,sparkle;
+};
 struct Key {
+    Field field;
     float time;
     float opacity=1,progress=0,band=0;
     Vec pos;
@@ -40,6 +44,11 @@ inline Key parse(JsonObject s, Shape shape, float time) {
             k.rgb[2]=strcmp(ch,"red") && strcmp(ch,"green") ? value:0;
         }
     }
+    if(shape==ambient) {
+        k.field={p["rate"]|0.f,p["stride"]|0.f,p["cycles"]|0.f,p["travel"]|0.f,
+                 p["azimuth"]|0.f,p["shade"]|0.f,p["sparkle"]|0.f};
+        return k;
+    }
     k.radius=shape==cone ? (p["base_radius"]|.3f) : (p["radius"]|(shape==sphere?.2f:.3f));
     k.falloff=p["falloff"]|(shape==cone?.04f:shape==spiral?.03f:.05f);
     k.height=p["height"]|(shape==cone?.6f:.8f);
@@ -58,12 +67,20 @@ struct Track {
     int count;
     std::unique_ptr<Key[]> keys;
     std::unique_ptr<motion::Rule> rule;
+    std::unique_ptr<uint32_t[]> palette;
+    int colors=0;
     Key at(float t) const {
         if(t<=keys[0].time) return keys[0];
         for(int i=1;i<count;i++) if(t<=keys[i].time) {
             const Key& a=keys[i-1];const Key& b=keys[i];
             float f=(t-a.time)/(b.time-a.time);
             Key k=f<.5f?a:b;
+            if(shape==ambient) {
+                const auto& x=a.field;const auto& y=b.field;
+                k.field={mix(x.rate,y.rate,f),mix(x.stride,y.stride,f),mix(x.cycles,y.cycles,f),
+                         mix(x.travel,y.travel,f),mix(x.azimuth,y.azimuth,f),mix(x.shade,y.shade,f),
+                         mix(x.sparkle,y.sparkle,f)};
+            }
             k.pos=mix(a.pos,b.pos,f); k.dir=mix(a.dir,b.dir,f);
             k.radius=mix(a.radius,b.radius,f); k.falloff=mix(a.falloff,b.falloff,f);
             k.height=mix(a.height,b.height,f); k.tube=mix(a.tube,b.tube,f);
@@ -75,19 +92,37 @@ struct Track {
         return keys[count-1];
     }
 };
+// Expand old named backgrounds in memory only. Never rewrite a user's file.
+template<class Catalog> bool expandBackground(JsonDocument& doc,const Catalog& projects) {
+    if(!doc["background"].is<JsonVariant>()) return true;
+    JsonArray tracks=doc["tracks"];
+    if(tracks.isNull()) return false;
+    for(const auto& p:projects) if(doc["background"]==p.name) {
+        JsonDocument source;
+        if(deserializeJson(source,p.json)) return false;
+        for(JsonObject row:source["tracks"].as<JsonArray>()) {
+            row["obj"]["layer"]=-1;
+            for(JsonObject k:row["keyframes"].as<JsonArray>()) k["state"]["layer"]=-1;
+            if(!tracks.add(row)) return false;
+        }
+        doc.remove("background");
+        return !doc.overflowed();
+    }
+    return false;
+}
 struct Movie {
-    int base=-1;
+    bool spatial=false;
     float duration;
     int count;
     std::unique_ptr<Track[]> tracks;
     const char* load(JsonDocument& doc) {
         duration=doc["duration"]|0.f;
         JsonArray list=doc["tracks"];
-        base=background::index(doc["background"].as<const char*>());
-        if(base<0 && doc["background"].is<JsonVariant>()) return "Unsupported background";
+        spatial=false;
+        if(doc["background"].is<JsonVariant>()) return "Unsupported background";
         if(!(duration>0) || !std::isfinite(duration) || list.isNull()) return "Invalid duration or tracks";
         count=list.size();
-        if(!count) return base>=0 ? nullptr : "Add an object or background first";
+        if(!count) return "Add an object first";
         if(list.size()>maxTracks) return "Playback supports up to 32 objects";
         tracks.reset(new(std::nothrow) Track[count]);
         if(!tracks) return "Not enough memory for objects";
@@ -101,6 +136,14 @@ struct Movie {
             else if(!strcmp(kind,"spiral")) tr.shape=spiral;
             else if(!strcmp(kind,"ambient")) tr.shape=ambient;
             else return "Unknown animation shape";
+            if(tr.shape!=ambient) spatial=true;
+            if(row["palette"].is<JsonVariant>()) {
+                if(tr.shape!=ambient || !motion::validPalette(row["palette"])) return "Invalid full-tree palette";
+                tr.colors=row["palette"].size();
+                tr.palette.reset(new(std::nothrow) uint32_t[tr.colors]);
+                if(!tr.palette) return "Not enough memory for palette";
+                for(int j=0;j<tr.colors;j++) tr.palette[j]=strtoul(row["palette"][j].as<const char*>()+1,nullptr,16);
+            }
             if(row["motion"].is<JsonVariant>()) {
                 tr.rule.reset(new(std::nothrow) motion::Rule{});
                 if(!tr.rule || !motion::parse(row["motion"],kind,*tr.rule)) return "Invalid object motion or insufficient memory";
@@ -260,6 +303,32 @@ inline float light(Vec p,Shape shape,const Key& k,const Vec* path) {
     }
     return clamp01(1-dist/fmaxf(.001f,k.falloff));
 }
+inline void fieldColor(const Track& tr,const Key& k,Vec point,int i,int count,double elapsed,float* out) {
+    const auto& p=k.field;
+    const double freq=p.stride/256.+double(p.cycles)/count;
+    double hue=elapsed*p.rate+(i-p.travel*elapsed)*freq;
+    float level=1-p.shade*(1-clamp01(point.z*.5f));
+    if(p.azimuth) hue+=p.azimuth*(atan2f(point.x,point.y)/6.28318530718f+.5f);
+    if(p.sparkle>0) {
+        const double clock=elapsed*p.sparkle+motion::sample(0,21,i);
+        const double event=floor(clock);
+        level*=expf(-5*(clock-event)/p.sparkle);
+        hue+=motion::sample(i,22,uint32_t(event));
+    }
+    const int shift[]={0,4,2};
+    hue-=floor(hue);
+    if(tr.colors) {
+        if(!std::isfinite(hue)) hue=0;
+        const uint32_t rgb=tr.palette[int(hue*tr.colors+1e-6)%tr.colors];
+        for(int c=0;c<3;c++) out[c]=k.rgb[c]*level*((rgb>>(16-8*c))&255)/255.f;
+        return;
+    }
+    for(int c=0;c<3;c++) {
+        float v=k.rgb[c]*level;
+        if(freq || p.rate || p.azimuth || p.sparkle) v*=clamp01(fabsf(fmodf(6*hue+shift[c],6)-3)-1);
+        out[c]=v;
+    }
+}
 template<int N> struct Renderer {
     int size=0;
     Vec points[N],path[200];
@@ -284,9 +353,9 @@ template<int N> struct Renderer {
         }
         size=n;
     }
-    void render(const Movie& movie,float t,bool keepBase=false,double elapsed=-1) {
+    void render(const Movie& movie,float t,double elapsed=-1) {
         if(elapsed<0) elapsed=t;
-        if(!keepBase) memset(pixels,0,sizeof pixels);
+        memset(pixels,0,size*sizeof pixels[0]);
         int order[maxTracks],n=0;
         for(int i=0;i<movie.count;i++) {
             const Track& tr=movie.tracks[i];
@@ -327,7 +396,10 @@ template<int N> struct Renderer {
                 for(int i=0;i<size;i++) {
                     float b=trail?exposure[i]:light(points[i],shape,k,path)*k.opacity;
                     coverage[i]=fmaxf(coverage[i],b);
-                    for(int c=0;c<3;c++) sum[i][c]+=b*k.rgb[c];
+                    float field[3];
+                    if(shape==ambient) fieldColor(tr,k,points[i],i,size,elapsed,field);
+                    const float* color=shape==ambient?field:k.rgb;
+                    for(int c=0;c<3;c++) sum[i][c]+=b*color[c];
                 }
             }
             for(int i=0;i<size;i++) for(int c=0;c<3;c++)

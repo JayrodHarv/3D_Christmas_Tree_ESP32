@@ -125,7 +125,7 @@ Run `node test/scanner.js` from the project root for detection, triangulation an
 
 ```bash
 # 1. Run the scanner - positions camera and lights each LED
-python tree_scanner.py \
+python scripts/tree_scanner.py \
     --esp-ip 192.168.4.1 \
     --num-leds 550 \
     --output scan_photos \
@@ -144,7 +144,7 @@ python tree_scanner.py \
 
 ```bash
 # 2. Triangulate 3D coordinates from photos
-python coordinate_triangulator.py \
+python scripts/coordinate_triangulator.py \
     --num_leds 550 \
     --camera_distance 1905 \
     --scan_dir scan_photos \
@@ -152,7 +152,7 @@ python coordinate_triangulator.py \
     --display
 
 # 3. Correct any outlier coordinates
-python coordinate_corrector.py \
+python scripts/coordinate_corrector.py \
     --input coords.json \
     --output corrected.json \
     --max_distance 7 \
@@ -163,7 +163,7 @@ python coordinate_corrector.py \
 
 ### Step 2: Create Animations
 
-Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/candy_cane_swirl.json`. Press **Space** to preview it. The original `python tree_animator.py` editor remains available.
+Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/candy_cane_swirl.json`. Press **Space** to preview it. The original `python scripts/tree_animator.py` editor remains available.
 
 1. Choose **New**, **Import JSON**, or a saved project in **Library**. You can also drop a project or LED map on the editor. **Import LEDs** changes the preview map only.
 2. **Add object** creates a sphere, plane, cone or spiral. Select it in **Objects** or click a lit LED. Click the same LED again to cycle through overlapping objects, highest layer first. The checkmark, viewport label and highlighted timeline row identify the selection. Drag to orbit, right-drag to pan and scroll to zoom.
@@ -172,7 +172,7 @@ Open `data/index.html` locally, or choose **Animator** in the updated control pa
 
 #### Motion: build a random plane scan
 
-Open **Animator → Library → Examples → Random Plane Scan**, select **Sweep**, then open **Motion**. Or add a plane and choose **Motion → Start with random sweep**. This is an ordinary editable plane, not the Plane background. Each pass picks a random 3D angle, direction and hue. Switch **Motion → Behaviors → Sweep** to **Random X / Y / Z** for axis-aligned passes. It travels for five seconds and fades for 0.8 seconds.
+Open **Animator → Library → Examples → Random Plane Scan**, select **Sweep**, then open **Motion**. Or add a plane and choose **Motion → Start with random sweep**. The Plane preset uses this same motion engine with axis-aligned sweeps. Each pass picks a random 3D angle, direction and hue. Switch **Motion → Behaviors → Sweep** to **Random X / Y / Z** for axis-aligned passes. It travels for five seconds and fades for 0.8 seconds.
 
 - Try restricting the axes to Z for a vertical scan. Change the period for a faster sweep or add a gap between passes. These times belong to the object, not the autoplay queue.
 - Add dynamic properties to any shape. For example, vary a sphere’s radius with smooth noise and pulse its opacity with a sine wave. Remove a rule to reveal the original keyframed value.
@@ -188,7 +188,7 @@ Use the web editor and matching firmware for motion projects. The older Python e
 - **Save to tree** appears enabled on the updated tree web app. Select a tree entry, edit it, then choose **Update tree** to replace that file. No playback starts. Changing the project title does not rename its storage slot. **Save copy** can create a separate tree entry and switch to it, or export a renamed file. **Refresh** updates the list; **Revert** reopens the saved version. The editor prompts before discarding unsaved edits.
 - Ctrl+S updates the open tree slot or saves to the computer for any other project. Ctrl+Shift+S opens Save copy with the computer selected. A stale revision or duplicate name is rejected rather than overwriting a different version.
 
-Firmware serves `GET /animations`, `GET /animation?name=...`, and `PUT /animation?name=...&rev=...` (JSON body; `new` for creation, otherwise `X-Revision` from GET). The existing `/anim.json` is listed as `anim`; other files live in `/shows/`. Tree names use 1–32 ASCII letters, digits, internal spaces, `_` or `-`. Saves require free staging space and are limited to 128 KiB, independent of player limits. Only use a trusted network: like the controller, these endpoints have no per-user authentication. The older `/anim/upload` endpoint is **not** used by the library.
+Firmware serves `GET /animations`, `GET /animation?name=...`, and `PUT /animation?name=...&rev=...` (JSON body; `new` for creation, otherwise `X-Revision` from GET). The existing `/anim.json` is listed as `anim`; other files live in `/shows/`. Tree names use 1–32 ASCII letters, digits, internal spaces, `_` or `-`. Saves require free staging space and are limited to 128 KiB, independent of player limits. Only use a trusted network: like the controller, these endpoints have no per-user authentication.
 
 Rendering and editing run in the browser. No CDN or build is needed to edit offline. Test from the repository root with `node test/animator.js`; `test/library.cpp` also exercises filename and project validation against ArduinoJson.
 
@@ -234,11 +234,13 @@ Expected output should show WiFi connection and web server startup.
 
 **Controls** groups power, transport, queue, timing, brightness and speed next to the preview. When connected these operate the tree and its approximate preview together. The preview renders locally, not from a live frame stream. Open **Setup** for coordinate uploads, camera scanning and the activity log.
 
-**Controls → Animations** is one library. At boot the ESP32 creates missing Spiral, Rainbow, Spectrum, Twinkle, Wave, Plane, Solid and Random Color projects in `/shows/`. It never replaces an existing file with the same name. These are ordinary editable projects: choose one in Animator, add objects over its **Background**, then **Update tree** or **Save copy**. The offline library includes the eight originals and Candy Cane Swirl. A computer file joins the tree queue only after **Import JSON → Save to tree**.
+**Controls → Animations** is one library. At boot the ESP32 creates missing Spiral, Rainbow, Spectrum, Twinkle, Wave, Plane, Solid and Random Color projects in `/shows/`. It never replaces an existing file with the same name. Open any preset in Animator to edit its tracks, or use **Preset → Add below** to place a copy under another animation. Use **Update tree** or **Save copy** to keep your edits. Older named backgrounds become editable tracks when opened.
 
-Select an animation title to play it. Select the highlighted title again to restart it. **Pause** holds the current LED frame and autoplay countdown; **Resume** continues both. **Power** turns off the LEDs and preview, and starts the last selected animation from the beginning when switched back on. Previous goes back in the library. Next follows the queue. Selecting a title or skipping restarts the timer without disabling Autoplay. Power off ends Autoplay. **Refresh** picks up saves from other devices. Stop any active LED scan before playback. Upload coordinates for keyframed objects and spatial sweeps.
+The eight preset files in `animations/` supply both the offline editor and firmware. PlatformIO runs `scripts/bundle_presets.py` automatically. After changing a preset JSON, run `python scripts/bundle_presets.py` to refresh the offline editor without building firmware. A computer file joins the tree queue only after **Import JSON → Save to tree**.
 
-**Autoplay** loops each animation for the selected interval (1–3600 seconds, default 30), even after the browser closes when connected to the tree. Changing the interval restarts the countdown. **Shuffle** toggles between library order and a shuffled round without interrupting playback. **Next in queue** shows the upcoming title; unplayable files are skipped. Settings reset on restart. **Playback speed** (0.25×–2×) does not change this timer. Offline, Shuffle and speed affect the local preview only. Plane uses the reported sweep position, direction and color when connected; the preview is approximate between polls.
+Select an animation title to play it. Select the highlighted title again to restart it. **Pause** holds the current LED frame and autoplay countdown; **Resume** continues both. **Power** turns off the LEDs and preview, and starts the last selected animation from the beginning when switched back on. Previous goes back in the library. Next follows the queue. Selecting a title or skipping restarts the timer without disabling Autoplay. **Refresh** picks up saves from other devices. Stop any active LED scan before playback. Upload coordinates for keyframed objects and spatial sweeps.
+
+**Autoplay** loops each animation for the selected interval (1–3600 seconds, default 30), even after the browser closes when connected to the tree. Changing the interval restarts the countdown. **Shuffle** toggles between library order and a shuffled round without interrupting playback. **Next in queue** shows the upcoming title; unplayable files are skipped. Settings reset on restart. **Playback speed** (0.25×–2×) does not change this timer. Offline, Shuffle and speed affect the local preview only. The preview uses playback timing and the run seed reported by the tree. It is approximate between polls.
 
 
 Playback routes: `GET /cmd?action=pause&value=1` (0 resumes), `GET /cmd?action=power` (toggle), `GET /cmd?action=shuffle&value=1`, `GET /cmd?action=autoplay&value=1` (0 disables either), `GET /cmd?action=interval&value=30`, `POST /animation/play?name=...`, `POST /animation/stop`; `GET /status` includes `powered`, `paused`, `position_seconds`, `animation` (empty when stopped), `next_animation`, `scheduler_running`, `shuffle`, `interval_seconds` and `time_remaining_ms`. The firmware supports 32 tracks and 64 keys per track, subject to available heap. Test the hardware-independent renderer against the editor with the commands in `test/playback.js`.

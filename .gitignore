@@ -5,3 +5,4 @@
 .vscode/ipch
 scan_photos/
 debug/
+.clean-check/

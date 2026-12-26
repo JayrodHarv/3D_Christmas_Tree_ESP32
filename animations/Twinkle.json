@@ -1,0 +1,29 @@
+{
+  "name": "Twinkle",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Twinkle",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {
+          "sparkle": 0.12
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": []
+    }
+  ]
+}

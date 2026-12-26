@@ -1,5 +1,5 @@
 #pragma once
-#include "effects.h"
+#include <Arduino.h>
 #include <vector>
 #include <ArduinoJson.h>
 std::vector<String> animation_names();

@@ -4,7 +4,7 @@
 #include "ir.h"
 #include "buttons.h"
 #include "favorites.h"
-#include "../effects/fx_scheduler.h"
+#include "../anim/scheduler.h"
 #include "../anim/anim_player.h"
 #include "../scan/scan.h"
 
@@ -42,8 +42,8 @@ void handle(remote::Action action,int slot) {
         case Restart: if(anim_is_playing()) scheduler_play(anim_now_playing());break;
         case Previous: scheduler_step(-1);break;
         case Next: scheduler_step(1);break;
-        case Brighter: effects_brightness_up();break;
-        case Dimmer: effects_brightness_down();break;
+        case Brighter: set_brightness(brightness+treeSettings.step);break;
+        case Dimmer: set_brightness(brightness-treeSettings.step);break;
         case NormalSpeed: set_playback_speed(1);break;
         case Slower: case Faster: {
             float rate=playback_speed()+(action==Faster?.1f:-.1f);

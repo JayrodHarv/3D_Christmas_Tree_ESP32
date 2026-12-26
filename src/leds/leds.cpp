@@ -8,9 +8,14 @@ int      coord_count  = 0;
 bool     coords_loaded = false;
 bool     coords_stored = false;
 
+uint8_t brightness=0;
+void set_brightness(int value) {
+    brightness=constrain(value,BRIGHTNESS_MIN,BRIGHTNESS_MAX);
+    FastLED.setBrightness(brightness);
+}
 void leds_init() {
     FastLED.addLeds<WS2811, LED_PIN, RGB>(leds, treeSettings.ledCount);
-    FastLED.setBrightness(treeSettings.brightness);
+    set_brightness(treeSettings.brightness);
     FastLED.clear(true);
 }
 

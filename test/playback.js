@@ -4,8 +4,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const engine=require('node:vm').runInNewContext(fs.readFileSync('data/app.js','utf8')+';Animator',{window:{addEventListener(){}}});
 const read=file=>JSON.parse(fs.readFileSync(file));
 const points=engine.normalize(read('corrected.json'));
-const names=['random_plane_scan','spheres','candy_cane_swirl','spinning_plane','plane&sphere','vertical_scan'].map(n=>'animations/'+n+'.json');
-const actual=require('node:child_process').execFileSync(process.argv[2],names,{encoding:'utf8',maxBuffer:4000000}).trim().split(/\s+/).map(Number);
+const names=fs.readdirSync('animations').filter(n=>n.endsWith('.json')).map(n=>'animations/'+n);
+const actual=require('node:child_process').execFileSync(process.argv[2],names,{encoding:'utf8',maxBuffer:16000000}).trim().split(/\s+/).map(Number);
 let i=0;
 for(const name of names) {
   const project=engine.load(read(name));

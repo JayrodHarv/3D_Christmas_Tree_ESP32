@@ -16,7 +16,7 @@ int main(int argc,char** argv) {
         renderer.normalize(coords,n);
         Movie movie{};assert(!movie.load(data));
         for(double time:data["times"].as<JsonArray>()) {
-            renderer.render(movie,fmod(time,movie.duration),false,time);
+            renderer.render(movie,fmod(time,movie.duration),time);
             for(int i=0;i<n;i++) for(float v:renderer.pixels[i]) std::cout<<v<<' ';
         }
         return 0;
@@ -32,10 +32,13 @@ int main(int argc,char** argv) {
     assert(movie.load(map)!=nullptr);
     JsonDocument preset;
     assert(!deserializeJson(preset,R"({"duration":5,"tracks":[],"background":"Plane"})"));
-    assert(!movie.load(preset) && movie.base==5 && !movie.count);
-    renderer.pixels[0][1]=123;
-    renderer.render(movie,0,true);assert(renderer.pixels[0][1]==123);
-    preset["background"]="unknown";assert(movie.load(preset)!=nullptr);
+    std::ifstream plane("animations/Plane.json");
+    std::string raw((std::istreambuf_iterator<char>(plane)),{});
+    const struct {const char* name; const char* json;} defaults[]={{"Plane",raw.c_str()}};
+    assert(expandBackground(preset,defaults));
+    assert(!movie.load(preset) && movie.spatial && movie.count==1);
+    assert(movie.tracks[0].keys[0].layer==-1);
+    preset["background"]="unknown";assert(!expandBackground(preset,defaults));
     Key coneKey{};coneKey.dir={0,0,-1};coneKey.height=.6f;coneKey.radius=.3f;coneKey.falloff=.04f;
     coneKey.channel=6;prepare(coneKey,cone,0.5f,renderer.path);
     assert(coneKey.rgb[0]==0 && coneKey.rgb[1]==255 && coneKey.rgb[2]==255);

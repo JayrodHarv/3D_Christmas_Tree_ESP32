@@ -1,7 +1,6 @@
 #pragma once
 #include <ArduinoJson.h>
 #include <cstring>
-#include "../anim/background.h"
 #include "../anim/motion.h"
 #include <cmath>
 
@@ -19,23 +18,28 @@ template<class Input> int readByte(Input& in) { return in.read(); }
 #else
 inline int readByte(std::istream& in) { return in.get(); }
 #endif
-template<class Input> bool validProject(Input& in) {
+template<class Input> bool validProject(Input& in,bool (*legacy)(const char*)=nullptr) {
     JsonDocument filter, doc;
     filter["background"]=true;
     filter["tracks"][0]["motion"]=true;
+    filter["tracks"][0]["palette"]=true;
     filter["duration"] = true;
     filter["tracks"][0]["obj"]["shape"] = true;
     if (filter.overflowed() || deserializeJson(doc, in, DeserializationOption::Filter(filter))) return false;
-    if(doc["background"].is<JsonVariant>() && background::index(doc["background"].as<const char*>())<0) return false;
+    if(doc["background"].is<JsonVariant>()) {
+        const char* name=doc["background"].as<const char*>();
+        if(!name || !legacy || !legacy(name)) return false;
+    }
     float duration = doc["duration"] | 0.0f;
     if (!(duration > 0) || !std::isfinite(duration) || !doc["tracks"].is<JsonArray>()) return false;
     for (JsonVariant track : doc["tracks"].as<JsonArray>()) {
         const char* shape = track["obj"]["shape"] | "";
+        if(track["palette"].is<JsonVariant>() && (strcmp(shape,"ambient") || !motion::validPalette(track["palette"]))) return false;
         if(track["motion"].is<JsonVariant>()) {
             motion::Rule rule;
             if(!motion::parse(track["motion"],shape,rule)) return false;
         }
-        if (strcmp(shape,"sphere") && strcmp(shape,"plane") && strcmp(shape,"spiral") && strcmp(shape,"cone")) return false;
+        if (strcmp(shape,"ambient") && strcmp(shape,"sphere") && strcmp(shape,"plane") && strcmp(shape,"spiral") && strcmp(shape,"cone")) return false;
     }
     int c;
     while ((c = readByte(in)) >= 0) if (!c || !strchr(" \r\n\t", c)) return false;

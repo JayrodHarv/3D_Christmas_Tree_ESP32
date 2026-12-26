@@ -3,9 +3,7 @@
 #include "network.h"
 #include "library.h"
 #include "../leds/leds.h"
-#include "../effects/effects.h"
-#include "../effects/fx_plane.h"
-#include "../effects/fx_scheduler.h"
+#include "../anim/scheduler.h"
 #include "../scan/scan.h"
 #include "../anim/anim_player.h"
 
@@ -103,16 +101,10 @@ static void setup_routes() {
         doc["setup_ap"]=networkPortal();
         doc["setup_ssid"]=AP_SSID;
         doc["num_leds"]           = treeSettings.ledCount;
-        doc["current_effect"]     = (int)current_effect;
-        if(current_effect==FX_SOLID) {
-            auto color=doc["solid"].to<JsonArray>();
-            color.add(solid_color.r);color.add(solid_color.g);color.add(solid_color.b);
-        }
         scheduler_status(doc);
         doc["remote_revision"]=ir_revision();
         doc["brightness"]         = brightness;
         doc["speed"]              = playback_speed();
-        if(current_effect==FX_PLANE) fx_plane_status(doc);
         doc["map_stored"]=coords_stored;
         doc["coords_loaded"]      = coords_loaded;
         doc["coord_count"]        = coord_count;
@@ -155,14 +147,6 @@ static void setup_routes() {
                 else if(value=="0") scheduler_stop();
                 else if(!scheduler_start()) return req->send(422,"text/plain","No playable animation");
             }
-        } else if(action=="scheduler") {
-            if(scheduler_is_running()) scheduler_stop();
-            else if(!scheduler_start()) return req->send(422,"text/plain","No playable animation");
-        } else if(action=="solid" || (action=="effect" && req->hasParam("id"))) {
-            int id=action=="solid"?0:req->getParam("id")->value().toInt();
-            if(id<0 || id>=FX_OFF) return req->send(400);
-            if(auto error=scheduler_play(action=="solid"?"Random Color":effects_name(Effect(id))))
-                return req->send(422,"text/plain",error);
         } else if (action == "speed" && req->hasParam("value")) {
             String text=req->getParam("value")->value();
             char* end=nullptr;
@@ -170,11 +154,7 @@ static void setup_routes() {
             if(*end || !(speed>=.25f && speed<=2.f)) return req->send(400,"text/plain","Expected 0.25 to 2");
             set_playback_speed(speed);
         } else if (action == "brightness" && req->hasParam("value")) {
-            int val = req->getParam("value")->value().toInt();
-            val = max(10, min(255, val));
-            brightness = val;
-            FastLED.setBrightness(brightness);
-
+            set_brightness(req->getParam("value")->value().toInt());
         } else {
             req->send(400, "text/plain", "unknown action");
             return;
@@ -200,7 +180,7 @@ static void setup_routes() {
         if (!req->hasParam("action")) { req->send(400); return; }
         String action = req->getParam("action")->value();
 
-        if      (action == "start")  { scheduler_stop(); effects_set(FX_OFF); scan_start(); }
+        if      (action == "start")  { scheduler_stop(); anim_unload(); scan_start(); }
         else if(!scan_is_running()) return req->send(action=="stop"?200:409,"text/plain","Scan is inactive");
         else if (action == "stop")   scan_stop();
         else if (action == "pause")  scan_pause();
@@ -229,28 +209,9 @@ static void setup_routes() {
             if (final) {
                 upload_file.close();
                 String previous=anim_now_playing();
-                scheduler_stop();effects_set(FX_OFF);
+                scheduler_stop();anim_unload();
                 coords_loaded = leds_load_coords();
                 if(previous.length()) scheduler_play(previous);
-            }
-        }
-    );
-
-    server.on("/anim/upload", HTTP_POST,
-        [](AsyncWebServerRequest *req) {
-            if(controllerRestartPending() || networkChanging() || uploading) return req->send(503);
-            req->send(200, "text/plain", "Animation loaded!");
-        },
-        [](AsyncWebServerRequest *req, String filename,
-        size_t index, uint8_t *data, size_t len, bool final) {
-            if(!beginUpload(req,index,final)) return;
-            static File upload_file;
-            if (index == 0)  upload_file = LittleFS.open(ANIM_PATH, "w");
-            if (upload_file) upload_file.write(data, len);
-            if (final) {
-                upload_file.close();
-                scheduler_library_changed();
-                scheduler_play("anim");
             }
         }
     );

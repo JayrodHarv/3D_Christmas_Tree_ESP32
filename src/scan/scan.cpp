@@ -1,7 +1,6 @@
 #include "scan.h"
 #include "../leds/leds.h"
 #include <FastLED.h>
-#include "../effects/effects.h"
 
 // ── State ─────────────────────────────────────────────────────────────────────
 static ScanState s_state      = SCAN_IDLE;

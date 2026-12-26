@@ -53,6 +53,14 @@ inline int option(JsonVariant v,std::initializer_list<const char*> options) {
 inline bool number(JsonVariant v,float low,float high) {
     return v.is<float>() && v.as<float>()>=low && v.as<float>()<=high;
 }
+inline bool validPalette(JsonVariant list) {
+    if(!list.is<JsonArray>() || !list.size() || list.size()>8) return false;
+    for(JsonVariant item:list.as<JsonArray>()) {
+        const char* v=item|"";
+        if(strlen(v)!=7 || *v!='#' || strspn(v+1,"0123456789abcdefABCDEF")!=6) return false;
+    }
+    return true;
+}
 inline bool parse(JsonObject m,const char* shape,Rule& rule) {
     if(!m["seed"].is<int>() || m["seed"].as<int>()<0 || !number(m["period"],.05f,3600) ||
        !number(m["gap"],0,3600) || !number(m["trail"],0,30)) return false;
@@ -94,11 +102,11 @@ inline bool parse(JsonObject m,const char* shape,Rule& rule) {
         if(d.mode==Choice || d.mode==Palette) {
             JsonArray list=item["values"];
             if(!list.size() || list.size()>8) return false;
+            if(d.mode==Palette && !validPalette(item["values"])) return false;
             d.count=list.size();
             for(int j=0;j<d.count;j++) {
                 if(d.mode==Palette) {
                     const char* v=list[j]|"";
-                    if(strlen(v)!=7 || *v!='#' || strspn(v+1,"0123456789abcdefABCDEF")!=6) return false;
                     d.values[j]=strtoul(v+1,nullptr,16);
                 } else {
                     if(!number(list[j],field->low,field->high)) return false;

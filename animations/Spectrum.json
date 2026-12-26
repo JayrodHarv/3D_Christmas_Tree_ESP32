@@ -1,0 +1,29 @@
+{
+  "name": "Spectrum",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Spectrum",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {
+          "rate": 0.3
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": []
+    }
+  ]
+}

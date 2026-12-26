@@ -1,0 +1,27 @@
+{
+  "name": "Solid",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Solid",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {},
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": []
+    }
+  ]
+}

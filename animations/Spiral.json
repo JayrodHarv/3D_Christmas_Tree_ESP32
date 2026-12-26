@@ -1,0 +1,31 @@
+{
+  "name": "Spiral",
+  "duration": 5,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "ambient",
+        "obj_id": "Spiral",
+        "pos": [
+          0,
+          0,
+          1
+        ],
+        "params": {
+          "azimuth": 1,
+          "rate": 0.3,
+          "shade": 0.5
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            255,
+            255,
+            255
+          ]
+        }
+      },
+      "keyframes": []
+    }
+  ]
+}
