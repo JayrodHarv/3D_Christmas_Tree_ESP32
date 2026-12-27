@@ -2396,7 +2396,7 @@ function createScanner(preview) {
       if(confirm('Open the setup portal? Save any unsaved work before leaving Tree Studio.'))location.assign('/');
       return;
     }
-    const steps=`Join ${button.dataset.ssid} with the setup password printed on the USB serial monitor, then open http://192.168.4.1.`;
+    const steps=`Join ${button.dataset.ssid} with password merrychristmas. Tap the Wi-Fi sign-in prompt, or open http://192.168.4.1/ if it doesn’t appear.`;
     if(!confirm('Disconnect the tree from Wi-Fi and start setup? Save any work first. '+steps+' The last working network remains saved.'))return;
     button.disabled=true;button.dataset.switching='true';
     try {

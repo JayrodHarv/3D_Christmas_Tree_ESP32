@@ -19,7 +19,7 @@ DNSServer dns;
 onboarding::State state;
 std::mutex stateLock;
 std::atomic<bool> changing{false},portalActive{false};
-String bootId,setupKey;
+String bootId;
 bool mdns=false,dnsActive=false,storageError=false;
 uint32_t retryApAt=0,scanStarted=0;
 bool scanning=false,scanFailed=false;
@@ -46,24 +46,18 @@ void loadNetwork() {
     Preferences nvs;
     if(nvs.begin(wifiNamespace,false)) {
         if(nvs.isKey("home") && (nvs.getBytes("home",&saved,sizeof saved)!=sizeof saved || !saved.valid())) saved={};
-        if(nvs.isKey("setupKey")) setupKey=nvs.getString("setupKey","");
         nvs.end();
     }
     attempt=saved;
 }
 void openPortal() {
     if(!WiFi.mode(WIFI_AP)) {retryApAt=(millis()+3000)|1;return;}
-    if(setupKey.length()!=16) {
-        // Generate after starting the radio. Only this AP key goes to local USB serial.
-        char key[17];snprintf(key,sizeof key,"%08lx%08lx",(unsigned long)esp_random(),(unsigned long)esp_random());
-        setupKey=key;
-        Preferences prefs;
-        if(prefs.begin(wifiNamespace,false)) {prefs.putString("setupKey",key);prefs.end();}
-    }
-    if(!WiFi.softAP(AP_SSID,setupKey.c_str())) {retryApAt=(millis()+3000)|1;return;}
+    if(!WiFi.softAP(AP_SSID,AP_PASSWORD)) {retryApAt=(millis()+3000)|1;return;}
     retryApAt=0;
+    // Avoid caching probe hostnames after switching back to home Wi-Fi.
+    dns.setTTL(0);
     dnsActive=dns.start(53,"*",WiFi.softAPIP());
-    Serial.printf("Tree setup Wi-Fi: %s  Setup password: %s\nOpen %s\n",AP_SSID,setupKey.c_str(),setupUrl);
+    Serial.printf("Tree setup Wi-Fi: %s\nOpen %s\n",AP_SSID,setupUrl);
     portalActive=true;changing=false;
 }
 // Scan in station-only mode before advertising setup. Arduino's scanNetworks
@@ -161,8 +155,14 @@ void join(Request* req,bool retry) {
 
 bool networkPortal(){return portalActive.load();}
 bool networkChanging(){return changing.load();}
+static void redirectSetup(Request* req) {
+    auto response=req->beginResponse(302);
+    response->addHeader("Location",setupUrl);
+    response->addHeader("Cache-Control","no-store");
+    req->send(response);
+}
 void servePortal(Request* req) {
-    if(req->host()!="192.168.4.1" && req->host()!="192.168.4.1:80")return req->redirect(setupUrl);
+    if(req->host()!="192.168.4.1" && req->host()!="192.168.4.1:80")return redirectSetup(req);
     bool failed,canRetry,storage,scanError;
     std::string options;
     {
@@ -213,7 +213,10 @@ void networkBegin(AsyncWebServer& server,const String& boot) {
         changing=true;r->send(202,"text/plain","switching");
     });
     server.onNotFound([](Request* r){
-        if(networkPortal() && r->method()==HTTP_GET) return r->redirect(setupUrl);
+        // Catch Android /generate_204, Apple /hotspot-detect.html, Windows
+        // /connecttest.txt and other HTTP probes without shadowing Studio routes.
+        if(networkPortal() && (r->method()==HTTP_GET || r->method()==HTTP_HEAD))
+            return redirectSetup(r);
         r->send(404);
     });
 }

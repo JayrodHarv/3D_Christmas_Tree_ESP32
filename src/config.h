@@ -11,7 +11,7 @@
 
 // ── Wi-Fi AP ──────────────────────────────────────────────────────────────────
 #define AP_SSID             "ChristmasTree"
-// Setup key is generated per controller and saved separately in NVS.
+constexpr char AP_PASSWORD[] = "merrychristmas";
 
 // ── Filesystem ────────────────────────────────────────────────────────────────
 #define COORDS_PATH         "/coords.json"
