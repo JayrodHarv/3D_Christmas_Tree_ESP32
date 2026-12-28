@@ -84,6 +84,15 @@ static void setup_routes() {
     server.on("/studio", HTTP_GET, [](AsyncWebServerRequest *req) {
         req->send(LittleFS, "/index.html", "text/html");
     });
+    server.on("/guided.html", HTTP_GET, [](AsyncWebServerRequest *req) {
+        req->send(LittleFS,"/guided.html","text/html",true);
+    });
+    server.on("/scan/optical", HTTP_POST, [](AsyncWebServerRequest *req) {
+        if(!req->hasHeader("X-Tree-Scan"))return req->send(403);
+        if(networkChanging()||webBusy())return req->send(409,"text/plain","Stop the current operation first.");
+        if(treeSettings.ledCount>1023)return req->send(400,"text/plain","Optical limit: 1023 lights.");
+        scheduler_stop();anim_unload();scan_optical();req->send(200,"text/plain","ok");
+    });
     server.on("/style.css", HTTP_GET, [](AsyncWebServerRequest *req) {
         req->send(LittleFS, "/style.css", "text/css");
     });
@@ -180,6 +189,7 @@ static void setup_routes() {
         if (!req->hasParam("action")) { req->send(400); return; }
         String action = req->getParam("action")->value();
 
+        if(scan_state()==SCAN_OPTICAL && action!="stop")return req->send(409,"text/plain","Stop optical scan first.");
         if      (action == "start")  { scheduler_stop(); anim_unload(); scan_start(); }
         else if(!scan_is_running()) return req->send(action=="stop"?200:409,"text/plain","Scan is inactive");
         else if (action == "stop")   scan_stop();

@@ -219,6 +219,12 @@
     </div>
     <div id="acquire" class="labGrid" hidden>
       <section class="labCard">
+        <h2>Stationary burst scan</h2>
+        <p id="guideTip">Download the camera page once. Start the lights, open the file in your phone browser and hold still for each burst, stepping right between shots. Save the project, then use Open JSON here.</p>
+        <div class="labRow"><a href="guided.html" download="guided.html">Download scanner</a><button id="optStart" class="labPrimary">Start light pattern</button><button id="optStop" hidden>Stop lights</button></div>
+        <p id="optStatus" role="status">Flashing colors · 5 minute limit · keep photosensitive viewers away.</p>
+        <details><summary>Hosted scanner (optional)</summary><label>Trusted HTTPS page<input type="url" id="optUrl" placeholder="https://…/guided.html"></label><small>Use only your own trusted copy. Opens in another tab and returns measurements here.</small></details>
+        <hr>
         <div class="line"><h2>Capture views</h2><small id="scanStats"></small></div>
         <div id="sides"></div>
         <div id="cameraStage">

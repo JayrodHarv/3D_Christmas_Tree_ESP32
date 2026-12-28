@@ -1,4 +1,5 @@
 #include "scan.h"
+#include "optical.h"
 #include "../leds/leds.h"
 #include <FastLED.h>
 
@@ -78,7 +79,28 @@ ScanState scan_state() { return s_state; }
 bool scan_is_running() { return s_state != SCAN_IDLE; }
 int scan_total()       { return treeSettings.ledCount; }
 
+static uint32_t opticalStart;
+static int lastSlot;
+void scan_optical(){
+    s_saved_brightness=brightness;
+    FastLED.setBrightness(treeSettings.scanBrightness<18?treeSettings.scanBrightness:18);
+    opticalStart=millis();lastSlot=-1;s_current=0;
+    s_state=SCAN_OPTICAL;
+}
 void scan_tick() {
+    if(s_state==SCAN_OPTICAL){
+        const uint32_t elapsed=millis()-opticalStart;
+        if(elapsed>=300000){scan_stop();return;}
+        const int slot=(elapsed/optical::slotMs)%optical::slots;
+        if(slot==lastSlot)return;
+        lastSlot=slot;
+        for(int i=0;i<treeSettings.ledCount;i++){
+            const char c=optical::color(i,slot);
+            leds[i]=c=='G'?CRGB::Green:c=='B'?CRGB::Blue:CRGB::Red;
+        }
+        FastLED.show();
+        return;
+    }
     if (s_state != SCAN_RUNNING) return;
     if (!treeSettings.scanMs) return;   // manual only mode
 

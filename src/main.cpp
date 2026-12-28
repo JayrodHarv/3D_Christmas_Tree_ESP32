@@ -34,6 +34,7 @@ void loop() {
         scheduler_tick();
         anim_tick();
     }
+    if(scan_state()==SCAN_OPTICAL){delay(2);return;}
     const uint32_t budget=1000/treeSettings.fps, spent=millis()-frameStart;
     delay(spent<budget ? budget-spent : 1);
 }

@@ -432,6 +432,12 @@ async function fetchScanStatus() {
 function updateScanUI(data) {
   const idle   = document.getElementById('scan-idle');
   const active = document.getElementById('scan-active');
+  const optStop=document.getElementById('optStop');
+  if(data.state!==3&&!optStop.hidden)setText('optStatus','Light pattern stopped. Start again if you need more views.');
+  optStop.hidden=data.state!==3;
+  for(const el of active.querySelectorAll('button'))el.disabled=data.state===3&&!el.classList.contains('danger');
+  active.querySelector('.scan-progress').hidden=data.state===3;
+  document.getElementById('optStart').disabled=offline||data.state!==0;
   const running = data.state !== 0;   // 0 = SCAN_IDLE
 
   idle.style.display   = running ? 'none'  : 'block';
@@ -1788,7 +1794,7 @@ function createScanner(preview) {
   const photo=document.createElement('canvas'),ctx=photo.getContext('2d',{willReadFrequently:true});
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const same=(a,b)=>a===b || (!!a && !!b && a.every((v,i)=>v===b[i]));
-  const populated=p=>p.raw.some(Boolean)||p.views.some(v=>v.some(Boolean));
+  const populated=p=>!!p.burst||p.raw.some(Boolean)||p.views.some(v=>v.some(Boolean));
   const finite=Number.isFinite,validPoint=p=>Array.isArray(p)&&p.length===3&&p.every(finite);
   function check(ok,message){if(!ok) throw Error(message);}
   function note(message,error=false){setText('labStatus',message);$('labStatus').classList.toggle('error',error);}
@@ -1811,6 +1817,54 @@ function createScanner(preview) {
     if(id==='deviceTools'&&!offline) fetchScanStatus();
   }
   for(const b of $('labTabs').children) b.onclick=safe(()=>page(b.dataset.page));
+  // Set this to your own hosted guided.html to enable one-tap launch by default.
+  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=burst1';
+  const optNote=text=>setText('optStatus',text);
+  let link;
+  $('optStart').disabled=offline;
+  $('optUrl').value=hostedScanner;
+  $('optUrl').oninput=()=>{
+    const web=!!$('optUrl').value.trim();
+    setText('optStart',web?'Start burst scan':'Start light pattern');
+    setText('guideTip',web?'Hold still for each burst, then step right. Return here to review.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
+  };
+  $('optUrl').oninput();
+  async function stopOptical(){
+    const status=await (await fetch('/scan/status')).json();
+    if(status.state===3)check((await fetch('/scan/cmd?action=stop')).ok,'Could not stop lights. Use remote Power.');
+    await fetchScanStatus();optNote('Light pattern stopped.');
+  }
+  click('optStop',stopOptical);
+  click('optStart',async()=>{
+    const n=NUM_LEDS;
+    check(n>=16&&n<=1023,'Connect the tree first. Burst scanning supports 16–1023 lights.');
+    const path=$('optUrl').value.trim();let url;
+    if(path){url=new URL(path);check(url.protocol==='https:'&&!url.username&&!url.password,'Use a trusted HTTPS scanner URL.');}
+    if(!confirm(`Start five minutes of flashing colors for ${n} lights? Keep photosensitive viewers away. Stop with remote Power or Stop lights.`))return;
+    if(url){
+      const token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      url.hash=new URLSearchParams({from:location.origin,token,count:n,distance:$('camDistance').value});
+      const tab=window.open('about:blank','_blank');check(tab,'Allow pop-ups or use Download scanner.');
+      link={tab,token,origin:url.origin};
+    }else link=null;
+    $('optStart').disabled=true;
+    try{
+      const res=await fetch('/scan/optical',{method:'POST',headers:{'X-Tree-Scan':'1'}});
+      check(res.ok,'Cannot start. Stop any other scan and check firmware.');
+      $('optStop').hidden=false;
+      optNote(`Pattern started for ${n} LEDs. Open the scanner. Stop here or with remote Power.`);
+      if(link)link.tab.location.replace(url.href);
+      fetchScanStatus();
+    }catch(e){link?.tab.close();link=null;$('optStart').disabled=false;throw e}
+  });
+  window.addEventListener('message',e=>safe(async()=>{
+    if(!link||e.source!==link.tab||e.origin!==link.origin||e.data?.type!=='optical'||e.data.nonce!==link.token)return;
+    const p=parseProject(e.data.project);
+    check(p.ledCount===NUM_LEDS,'LED count changed. Do not apply this scan.');
+    if(!open(p))return;
+    link.tab.postMessage({type:'received',nonce:link.token},link.origin);link=null;
+    await stopOptical();
+  })());
   click('manageMap',()=>page('review'));
   click('goScanner',()=>{settings();page('acquire');note('Test a light or import numbered photos for each view.');});
   click('goReview',()=>{settings();page('review');note('Select an LED or load a coordinate map.');});
@@ -1899,8 +1953,12 @@ function createScanner(preview) {
     }
     closeCamera();customCount=true;restore(p);page(p.raw.some(Boolean)?'review':populated(p)?'acquire':'treeConfig');
     note(p.stale?'Observations changed. Triangulate before exporting.':'Loaded project for '+p.ledCount+' LEDs.');
+    dirty=true;return true;
   }
-  picker('openScan','scanFile',async([file])=>{const data=JSON.parse(await file.text());open(data.views?parseProject(data):parseMap(data));});
+  picker('openScan','scanFile',async([file])=>{
+    const data=JSON.parse(await file.text());
+    if(open(data.views?parseProject(data):parseMap(data))&&data.views&&!offline&&!$('optStop').hidden)await stopOptical();
+  });
   click('saveScan',()=>{settings();save(project,'tree-scan.json');dirty=false;note('Project download requested. Includes measurements and edits, not photos.');});
   click('sampleMap',()=>{const raw=bundledPoints(true);open({...blank(raw.length),raw,final:raw.slice()});});
   // One worker request at a time bounds memory even when importing thousands of photos.
@@ -2191,6 +2249,7 @@ function createScanner(preview) {
   click('identifyLed',()=>work(async()=>{await begin();await illuminate(index);note('Identifying LED '+index+' for three seconds…');await wait(3000);note('LED test finished.');}));
   click('revisit',()=>{page('acquire');$('retryIndex').value=index;note('Position the tree for the selected view, then enable the camera and choose Rescan LED.');});
   click('solve',async()=>{
+    check(!project.walk&&!project.burst,'Guided scans are reconstructed on the phone. Open Coordinates to review, or start a new fixed scan.');
     const config=settings();check(project.views.filter(v=>v.some(d=>d&&!d.missing)).length>=2,'Capture or import at least two views of the same LEDs.');
     if(project.raw.some(Boolean)&&(!project.quality.length||project.final.some((p,i)=>!same(p,project.raw[i])))&&!confirm('Recalculate all positions and replace the current map? Save a project first to keep it.'))return;
     await work(async()=>{

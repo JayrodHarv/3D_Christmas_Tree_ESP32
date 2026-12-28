@@ -5,13 +5,15 @@
 enum ScanState {
     SCAN_IDLE,
     SCAN_RUNNING,
-    SCAN_PAUSED
+    SCAN_PAUSED,
+    SCAN_OPTICAL
 };
 
 void     scan_init();
 void     scan_tick();             // call every loop
 
 void     scan_start();
+void     scan_optical();
 void     scan_stop();
 void     scan_pause();
 void     scan_resume();
