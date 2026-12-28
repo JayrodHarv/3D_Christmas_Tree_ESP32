@@ -19,7 +19,7 @@ with sync_playwright() as p:
           ctx.fillStyle='black';ctx.fillRect(0,0,800,600);
           const elapsed=performance.now()-window.begin;
           if(elapsed<0)return;
-          const slot=slots[Math.floor(elapsed/120)%18];
+          const slot=slots[Math.floor(elapsed/120)%slots.length];
           const a=window.viewAngle||0,c=Math.cos(a),s=Math.sin(a);
           for(const {id,x,y,z} of leds){
             const f=400/Math.tan(Math.PI/6)/(720+100*Math.sin(a*3)+c*y-s*x);
@@ -36,11 +36,15 @@ with sync_playwright() as p:
     assert page.locator('#debug').count()==1
     page.click('#debug')
     page.evaluate('window.begin=performance.now()+200')
-    page.wait_for_function('project.burst.views.length===1',timeout=12000)
+    page.wait_for_function('project.burst.views.length===1',timeout=26000)
     assert 'cores' in page.inner_text('#diag')
     page.click('#debug');assert page.is_hidden('#diag')
-    page.evaluate('window.viewAngle=.42')
-    page.wait_for_function('project.raw.filter(Boolean).length>120',timeout=18000)
+    assert 'MOVE' in page.inner_text('#cue')
+    page.click('#direction');assert 'LEFT' in page.inner_text('#cue')
+    page.evaluate('window.viewAngle=-.42')
+    page.wait_for_function("document.querySelector('#cue').textContent.includes('SETTLE')",timeout=8000)
+    page.wait_for_function("document.querySelector('#cue').textContent.includes('HOLD')",timeout=5000)
+    page.wait_for_function('project.raw.filter(Boolean).length>120',timeout=30000)
     print(sys.argv[2],page.inner_text('#stats'),page.inner_text('#lastPass'))
     page.click('#stop');assert page.is_enabled('#save')
     assert page.evaluate('!v.srcObject && project.burst.views.length===2')

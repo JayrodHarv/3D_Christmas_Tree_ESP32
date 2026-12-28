@@ -15,7 +15,7 @@ with sync_playwright() as pw:
         if path=='/scan/cmd':state['state']=0
         if path.startswith('/scan/'):return r.fulfill(json=state)
         r.fulfill(status=404,body='')
-    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:d.accept());home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=burst1'
+    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:d.accept());home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=corner2'
     with home.expect_popup() as pop:home.click('#optStart')
     s=pop.value;s.wait_for_selector('#capture')
     import json

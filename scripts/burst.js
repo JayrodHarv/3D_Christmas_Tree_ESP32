@@ -115,8 +115,19 @@ function burstReceiver(count){
    else if(m>=cut&&Math.abs(r-b)>32&&m>g+12){key=r>b?1:3;data++}
    mask[i]=key===2?1:0;signal[i]=key===2?g-m:key?b-r:0;if(preview)preview[i]=key;
   }
+  // Exclude broad flat color fields, not the edges of isolated lamp cores.
+  // Read neighbors from unmodified RGB so the result is traversal independent.
+  let suppressed=0;
+  const radius=15,dy4=radius*w*4,dx4=radius*4;
+  for(let y=radius;y<h-radius;y++)for(let i=y*w+radius;i<(y+1)*w-radius;i++){
+   if(!signal[i])continue;
+   const j=i*4+(mask[i]?1:signal[i]>0?2:0),floor=a[j]-32;
+   if(a[j-dx4]<floor||a[j+dx4]<floor||a[j-dy4]<floor||a[j+dy4]<floor)continue;
+   if(mask[i])green--;else data--;
+   signal[i]=mask[i]=0;if(preview)preview[i]=0;suppressed++;
+  }
   const sync=green>=Math.min(18,count*2)&&green>data;
-  const out={sync,green,data,cut,period:mode,dx,dy,drift:peak,anchors:points.length,reference:points};
+  const out={sync,green,data,suppressed,cut,period:mode,dx,dy,drift:peak,anchors:points.length,reference:points};
   if(sync){
    if(start!==null){if(t-start<1650)return out;Object.assign(out,finish(t-start));reset()}
    pilot??=t;

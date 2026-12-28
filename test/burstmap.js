@@ -6,4 +6,4 @@ const views=Array.from({length:10},(_,i)=>{
 });
 const m=burstMap(cfg,550,views);console.log(m.indices,m.raw.filter(Boolean).length);assert(m.indices.length>=9&&m.raw.filter(Boolean).length>530);
 const errors=m.raw.flatMap((p,i)=>p?[Math.abs(p[2]-pts[i].z+2)]:[]).sort((a,b)=>a-b);console.log('median height error',errors[270]);assert(errors[270]<22);
-assert(!burstMap(cfg,550,[views[1],views[1]]).raw.some(Boolean));
+assert(!burstMap(cfg,550,[views[1],views[1]]).raw.some(Boolean));const reverse=burstMap(cfg,550,views.slice(1,5).reverse());assert(reverse.raw.filter(Boolean).length>500,'reverse sweep');

@@ -56,22 +56,22 @@ function burstMap({width,height,distance,fov},count,views){
  const err=(o,x)=>{const p=project(o.cam,x);return hypot(p[0]-o.p.x,p[1]-o.p.y)};
  const poses=[],cloud=Array(count).fill(null);
  const api={raw:cloud.slice(),quality:[],indices:[],poses:[],status:'Need shared lights and a wider angle.'};
- function seed(points){
+ function seed(points,direction){
   const pairs=points.filter(p=>poses[0].obs.has(p.id)).map(p=>[poses[0].obs.get(p.id).d,p]);
   if(pairs.length<16)return null;
   const residual=v=>{
-   const cam=camera([...v.slice(0,3),1,v[3],v[4]]);
+   const cam=camera([...v.slice(0,3),direction,v[3],v[4]]);
    return pairs.map(([d,p])=>{const normal=cross(cam.o,d);return f*dot(ray(cam,p),normal)/(hypot(...normal)||1)});
   };
-  const v=fit([.35,0,0,0,.18],residual,2,24);
+  const v=fit([direction*.35,0,0,0,.18],residual,2,24);
   if(abs(v[0])>1.6||abs(v[1])>.6||abs(v[2])>.6)return null;
-  const cam=camera([...v.slice(0,3),1,v[3],v[4]]),depths=[],angles=[];
+  const cam=camera([...v.slice(0,3),direction,v[3],v[4]]),depths=[],angles=[];
   for(const [d,p] of pairs){
    const dir=ray(cam,p),a={d,cam:poses[0]},b={d:dir,p,cam},X=intersect([a,b]);
    if(X&&X[2]>0&&err(b,X)<4){depths.push(X[2]);angles.push(hypot(...cross(d,dir)))}
   }
   if(depths.length<pairs.length*.68||median(angles)<.14)return null;
-  const depth=median(depths);return camera([...v.slice(0,3),1/depth,v[3]/depth,v[4]/depth]);
+  const depth=median(depths);return camera([...v.slice(0,3),direction/depth,v[3]/depth,v[4]/depth]);
  }
  function locate(points,predicted){
   const matches=points.filter(p=>cloud[p.id]);if(matches.length<12)return null;
@@ -134,7 +134,7 @@ function burstMap({width,height,distance,fov},count,views){
  pairs.sort((a,b)=>b.score-a.score);
  for(const {i,j} of pairs){
   poses.length=0;poses.push(attach(camera([0,0,0,0,0,0]),i));
-  const second=seed(views[j]);if(!second)continue;
+  const second=seed(views[j],1)||seed(views[j],-1);if(!second)continue;
   poses.push(attach(second,j));reconstruct();if(cloud.filter(Boolean).length>=12)break;
   poses.pop();
  }

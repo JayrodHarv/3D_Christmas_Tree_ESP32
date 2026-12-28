@@ -12,18 +12,19 @@
 [hidden]{display:none!important}#mode{display:flex;gap:6px;margin-bottom:12px}#mode button{padding:8px;font-size:14px}#stage.on.reading:not(.frozen)::after{display:none}#legend{color:#70f7a5}
 #debug{font-size:14px;padding:6px 12px}#debug[aria-pressed=true]{background:#7ef1c4;color:#102020}#diag{font:13px/1.5 system-ui;color:#d4edf8;background:#182634;padding:7px;border-radius:8px;white-space:pre-line}#coverage{width:100%;height:42px;display:block;margin-top:5px}
 #debug{flex:none}#diag{margin-top:6px}#hint{font-weight:600;margin:6px 0}body{padding:12px}header{margin-top:0}#stats{font-size:14px}#coverage{border-radius:0}#meter,#lastPass{display:block;font-variant-numeric:tabular-nums}button{font-size:14px}#capture{flex:2}
+#cue{display:block;text-align:center;font-size:clamp(18px,5vw,24px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.4;border-radius:12px;padding:8px;background:#252d44}#cue[data-phase=move]{background:#76f4bf;color:#082a20}#cue[data-phase=settle]{background:#ffd784;color:#382600}#cue[data-phase=hold]{background:#bfaaff;color:#190a38}#direction{padding:7px;flex:none}#hint{font-size:15px;min-height:40px}#stage{height:36svh}#cue[hidden]{display:none}
 </style>
-<header>TREE STUDIO / BURST <button id=debug aria-pressed=false>Debug: off</button></header>
+<header>BURST <button id=direction>Step right →</button> <button id=debug aria-pressed=false>Debug: off</button></header>
 <div id=stage><video autoplay muted playsinline webkit-playsinline></video><canvas width=640 height=480></canvas></div>
-<progress value=0 max=15></progress><div id=diag hidden></div>
-<p id=hint role=status>Start the flashing pattern in Studio. Frame the entire tree, then hold still.</p>
+<progress value=0 max=15></progress><div id=cue hidden></div><div id=diag hidden></div>
+<p id=hint role=status>Start at one accessible edge. Frame the tree and hold still. Tap the arrow to reverse at a wall.</p>
 <div class=row><button id=capture>Start camera</button><button id=stop disabled>Finish</button><button id=undo disabled>Undo</button></div>
-<div id=stats>Each green flash starts a burst. Move right between captures, not during one.</div>
+<div id=stats>Move only on MOVE. Stop on SETTLE. Stay still through HOLD.</div>
 <small id=meter></small><small id=lastPass></small>
 <div id=strip hidden><canvas id=coverage width=800 height=84></canvas><small>Strand order · green mapped · gold seen · gray unseen</small></div>
 <div class=row><button id=save disabled>Save project</button><button id=return disabled>Return to Studio</button></div>
 <button id=load>Resume burst JSON</button><input type=file id=resumeFile accept=".json,application/json" hidden>
-<details id=settings><summary>Setup &amp; framing</summary><p>Measure the first camera-to-trunk distance. Keep the same lens, orientation, height and approximate radius. Aim at the trunk. Take overlapping views in order to your right. White marks are candidate cores. Gold and green rings are nearby matches to the last burst, not new measurements.</p>
+<details id=settings><summary>Setup &amp; framing</summary><p>Measure the first camera-to-trunk distance. Keep the same lens, orientation, height and approximate radius. Aim at the trunk. Move one small step sideways (10–15°). At a wall, switch direction and retrace the open arc from a slightly higher or lower position. Never squeeze behind the tree. Try diffuse room light and scan brightness 6–9 to reduce glare. White marks are candidate cores. Gold and green rings are nearby matches to the last burst, not new measurements.</p>
 <label>Lights<input id=count type=number value=550 min=1 max=1023></label><label>Initial distance · mm<input id=distance type=number value=1905 min=1 max=1000000></label><label>Horizontal field of view · °<input id=fov type=number min=1 max=179 step=any></label>
 <small>FOV defaults to a rough estimate from orientation. Use your camera’s actual horizontal angle in this orientation if known. The measured distance sets map scale. Keep camera zoom fixed.</small></details>
 <p><small>Colored lights flash during capture. Keep photosensitive viewers away. No video is saved or transmitted. Stop the lights in Tree Studio or with remote Power.</small></p>
@@ -145,8 +146,19 @@ function burstReceiver(count){
    else if(m>=cut&&Math.abs(r-b)>32&&m>g+12){key=r>b?1:3;data++}
    mask[i]=key===2?1:0;signal[i]=key===2?g-m:key?b-r:0;if(preview)preview[i]=key;
   }
+  // Exclude broad flat color fields, not the edges of isolated lamp cores.
+  // Read neighbors from unmodified RGB so the result is traversal independent.
+  let suppressed=0;
+  const radius=15,dy4=radius*w*4,dx4=radius*4;
+  for(let y=radius;y<h-radius;y++)for(let i=y*w+radius;i<(y+1)*w-radius;i++){
+   if(!signal[i])continue;
+   const j=i*4+(mask[i]?1:signal[i]>0?2:0),floor=a[j]-32;
+   if(a[j-dx4]<floor||a[j+dx4]<floor||a[j-dy4]<floor||a[j+dy4]<floor)continue;
+   if(mask[i])green--;else data--;
+   signal[i]=mask[i]=0;if(preview)preview[i]=0;suppressed++;
+  }
   const sync=green>=Math.min(18,count*2)&&green>data;
-  const out={sync,green,data,cut,period:mode,dx,dy,drift:peak,anchors:points.length,reference:points};
+  const out={sync,green,data,suppressed,cut,period:mode,dx,dy,drift:peak,anchors:points.length,reference:points};
   if(sync){
    if(start!==null){if(t-start<1650)return out;Object.assign(out,finish(t-start));reset()}
    pilot??=t;
@@ -235,22 +247,22 @@ function burstMap({width,height,distance,fov},count,views){
  const err=(o,x)=>{const p=project(o.cam,x);return hypot(p[0]-o.p.x,p[1]-o.p.y)};
  const poses=[],cloud=Array(count).fill(null);
  const api={raw:cloud.slice(),quality:[],indices:[],poses:[],status:'Need shared lights and a wider angle.'};
- function seed(points){
+ function seed(points,direction){
   const pairs=points.filter(p=>poses[0].obs.has(p.id)).map(p=>[poses[0].obs.get(p.id).d,p]);
   if(pairs.length<16)return null;
   const residual=v=>{
-   const cam=camera([...v.slice(0,3),1,v[3],v[4]]);
+   const cam=camera([...v.slice(0,3),direction,v[3],v[4]]);
    return pairs.map(([d,p])=>{const normal=cross(cam.o,d);return f*dot(ray(cam,p),normal)/(hypot(...normal)||1)});
   };
-  const v=fit([.35,0,0,0,.18],residual,2,24);
+  const v=fit([direction*.35,0,0,0,.18],residual,2,24);
   if(abs(v[0])>1.6||abs(v[1])>.6||abs(v[2])>.6)return null;
-  const cam=camera([...v.slice(0,3),1,v[3],v[4]]),depths=[],angles=[];
+  const cam=camera([...v.slice(0,3),direction,v[3],v[4]]),depths=[],angles=[];
   for(const [d,p] of pairs){
    const dir=ray(cam,p),a={d,cam:poses[0]},b={d:dir,p,cam},X=intersect([a,b]);
    if(X&&X[2]>0&&err(b,X)<4){depths.push(X[2]);angles.push(hypot(...cross(d,dir)))}
   }
   if(depths.length<pairs.length*.68||median(angles)<.14)return null;
-  const depth=median(depths);return camera([...v.slice(0,3),1/depth,v[3]/depth,v[4]/depth]);
+  const depth=median(depths);return camera([...v.slice(0,3),direction/depth,v[3]/depth,v[4]/depth]);
  }
  function locate(points,predicted){
   const matches=points.filter(p=>cloud[p.id]);if(matches.length<12)return null;
@@ -313,7 +325,7 @@ function burstMap({width,height,distance,fov},count,views){
  pairs.sort((a,b)=>b.score-a.score);
  for(const {i,j} of pairs){
   poses.length=0;poses.push(attach(camera([0,0,0,0,0,0]),i));
-  const second=seed(views[j]);if(!second)continue;
+  const second=seed(views[j],1)||seed(views[j],-1);if(!second)continue;
   poses.push(attach(second,j));reconstruct();if(cloud.filter(Boolean).length>=12)break;
   poses.pop();
  }
@@ -346,7 +358,6 @@ function burstMap({width,height,distance,fov},count,views){
  return api;
 }
 if(typeof module!=='undefined')module.exports={burstMap};
-
 const $=s=>document.querySelector(s),v=$('video'),c=$('#stage canvas'),g=c.getContext('2d',{willReadFrequently:true}),hint=$('#hint');
 const params=new URLSearchParams(location.hash.slice(1)),origin=params.get('from'),nonce=params.get('token');
 const linked=!!(opener&&nonce&&/^https?:\/\/[^/]+$/.test(origin));
@@ -370,7 +381,7 @@ function coverage(){
  }
 }
 function update(){
- stage.classList.toggle('on',running);stage.classList.toggle('reading',busy);
+ $('#cue').hidden=!busy;stage.classList.toggle('on',running);stage.classList.toggle('reading',busy);
  if(!busy)g.clearRect(0,0,c.width,c.height);
  const count=project?.burst.views.length||0,mapped=project?.raw.filter(Boolean).length||0;
  $('#capture').disabled=false;$('#capture').textContent=running?(busy?'Pause':'Resume'):'Start camera';
@@ -381,7 +392,7 @@ function update(){
  if(project){coverage();$('#stats').textContent=`${seen.size}/${project.ledCount} seen · ${mapped} mapped · ${project.burst.indices.length}/${count} views registered${solving?' · solving…':''}`}
 }
 function release(){clearTimeout(watch);serial++;running=busy=false;v.srcObject?.getTracks().forEach(t=>t.stop());v.srcObject=null;rx?.reset();update()}
-function read(){busy=true;rx.reset();recent=[];analyzed=0;started=signalTime=performance.now();say('Hold still until the burst finishes.');update()}
+function read(){skipping=false;moveUntil=0;busy=true;rx.reset();recent=[];analyzed=0;started=signalTime=performance.now();say('Hold still until the burst finishes.');update()}
 function rebuild(){
  const b=project.burst,id=++revision;seen=new Set(b.views.flat().map(p=>p.id));
  worker?.terminate();worker=null;solving=b.views.length>=2;
@@ -407,12 +418,12 @@ function accept(points){
  offsets.sort((a,b)=>a-b);const overlap=offsets.length;
  if(points.length<16){say('Too few IDs. Check focus and glare, then hold still.');return}
  recent=points;
- if(overlap>=12&&offsets[Math.floor(overlap/2)]<7){say('Same angle. Step right and aim at the trunk again.');return}
+ if(overlap>=12&&offsets[Math.floor(overlap/2)]<7){say('Same angle. Take a small side step, then center the trunk.');return true}
  if(views.length>=32){busy=false;update();say('32 views saved. Finish or undo the last angle.');return}
  views.push(points);lastPass=`View ${views.length}: ${points.length} IDs · ${overlap} shared with previous.`;
- say(views.length>1&&overlap<16?'Saved. Move back halfway for more overlap.':'Saved. Step right about 20° and hold still again.');rebuild();
+ say(views.length>1&&overlap<16?'Saved. Move back halfway for more overlap.':'Saved. One small side step. At a wall? Tap the arrow to reverse.');rebuild();return true;
 }
-$('#undo').onclick=()=>{project.burst.views.pop();recent=[];rx.reset();lastPass='Last view removed.';rebuild();say('Retake this angle. Hold still.')};
+$('#undo').onclick=()=>{moveUntil=0;project.burst.views.pop();recent=[];rx.reset();lastPass='Last view removed.';rebuild();say('Retake this angle. Hold still.')};
 $('#stop').onclick=()=>{release();say('Camera off. Stop the lights in Studio. Save observations or return a mapped project.')};
 $('#debug').onclick=()=>{debug=!debug;diag.hidden=!debug;$('#debug').setAttribute('aria-pressed',String(debug));$('#debug').textContent=debug?'Debug: on':'Debug: off';diag.textContent='Live mask during capture · black pixels are excluded.'};
 function draw(s){
@@ -424,18 +435,49 @@ function draw(s){
   g.strokeStyle=old?(project.raw[old.id]?'#28ff78':'#ffcb55'):'#ffffff96';g.lineWidth=old?3:1;g.beginPath();g.arc(x,y,5,0,7);g.stroke();
  }
 }
+let direction=1,moveUntil=0;
+const cue=$('#cue');
+function showCue(phase,label){
+ if(cue.dataset.phase!==phase)cue.dataset.phase=phase;
+ if(cue.textContent!==label)cue.textContent=label;
+}
+function movement(left){
+ const text=direction===1?'MOVE RIGHT →':'← MOVE LEFT';
+ if(left>1500)showCue('move',`${text} · ${((left-1500)/1000).toFixed(1)}s`);
+ else showCue('settle',`SETTLE · ${(left/1000).toFixed(1)}s`);
+}
+$('#direction').onclick=()=>{
+ direction=-direction;$('#direction').textContent=direction===1?'Step right →':'← Step left';
+ const left=moveUntil-performance.now();if(left>0)movement(left);
+ say(left>1500?'Follow the accessible arc. Try a different height on the return.':'Direction changed. Wait for MOVE before stepping.');
+};
+let skipping=false;
 function handle(s){
  const now=performance.now();analyzed++;if(s.sync)signalTime=now;
+ if(s.elapsed!=null&&now<moveUntil-250)skipping=true;
+ s.skipped=skipping;
+ if(s.sync||s.error)skipping=false;
  draw(s);
- if(s.error)say(s.error);else if(s.points)accept(s.points);
- else if(s.elapsed!=null&&s.elapsed<90)say('Hold still · reading colors…');
+ // After a saved shot the new transmitter stays green for 6 s. For older
+ // transmitters ignore entire bursts that began during the movement window.
+ if(now>=moveUntil&&!s.skipped){
+  if(s.error)say(s.error);
+  else if(s.points&&accept(s.points))moveUntil=now+6000;
+ }
+ if(now<moveUntil)movement(moveUntil-now);
+ else if(s.skipped)showCue('hold','HOLD STILL · Next burst');
+ else if(s.elapsed!=null){
+  const remaining=(s.period===120?1800:4480)-s.elapsed;
+  showCue('hold',`HOLD STILL · ${Math.max(0,remaining/1000).toFixed(1)}s`);
+  if(s.elapsed<90)say('Reading colors. Stay still until MOVE.');
+ }else showCue('hold',s.sync?'HOLD STILL · Green reference':'HOLD STILL · Waiting for green');
  if(now-signalTime>6500)say('No green sync. Check the light pattern and camera exposure.');
  if(now-lastUI<120&&!s.points)return;lastUI=now;
  const n=s.period===120?15:28,k=s.elapsed==null?0:Math.min(n,1+Math.floor(s.elapsed/s.period));
  $('progress').max=n;$('progress').value=k;
  $('#meter').textContent=`${Math.round(1000*analyzed/Math.max(1,now-started))} fps · ${s.sync?'Green reference':k?`${k}/${n} colors`:'Waiting for green'} · ${s.period===120?'Burst':'Legacy timing'}`;
- if(s.points)lastDebug=`Last: ${s.points.length} IDs · ${s.corrected} repaired · ${s.duplicates} duplicates · ${s.empty??'–'} missed slots`;
- if(debug)diag.textContent=`${s.anchors} cores · ${s.drift.toFixed(1)} px peak shift / 14 · cutoff ${s.cut}\n${s.green} green / ${s.data} data pixels · ${analyzed} frames\n${lastDebug}`;
+ if(s.points&&!s.skipped)lastDebug=`Last: ${s.points.length} IDs · ${s.corrected} repaired · ${s.duplicates} duplicates · ${s.empty??'–'} missed slots`;
+ if(debug)diag.textContent=`${s.anchors} cores · ${s.drift.toFixed(1)} px peak shift / 14 · cutoff ${s.cut}\n${s.green} green / ${s.data} data · ${s.suppressed} glare pixels removed\n${lastDebug}`;
 }
 let lastDebug='White: reference cores · hold until the next green flash.';
 function loop(id,last=-1){

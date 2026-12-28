@@ -1818,7 +1818,7 @@ function createScanner(preview) {
   }
   for(const b of $('labTabs').children) b.onclick=safe(()=>page(b.dataset.page));
   // Set this to your own hosted guided.html to enable one-tap launch by default.
-  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=burst1';
+  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=corner2';
   const optNote=text=>setText('optStatus',text);
   let link;
   $('optStart').disabled=offline;
@@ -1826,7 +1826,7 @@ function createScanner(preview) {
   $('optUrl').oninput=()=>{
     const web=!!$('optUrl').value.trim();
     setText('optStart',web?'Start burst scan':'Start light pattern');
-    setText('guideTip',web?'Hold still for each burst, then step right. Return here to review.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
+    setText('guideTip',web?'Hold still through each burst. Follow MOVE and SETTLE. Reverse at a wall.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
   };
   $('optUrl').oninput();
   async function stopOptical(){

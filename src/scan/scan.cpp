@@ -83,7 +83,7 @@ static uint32_t opticalStart;
 static int lastSlot;
 void scan_optical(){
     s_saved_brightness=brightness;
-    FastLED.setBrightness(treeSettings.scanBrightness<18?treeSettings.scanBrightness:18);
+    FastLED.setBrightness(treeSettings.scanBrightness<9?treeSettings.scanBrightness:9);
     opticalStart=millis();lastSlot=-1;s_current=0;
     s_state=SCAN_OPTICAL;
 }
