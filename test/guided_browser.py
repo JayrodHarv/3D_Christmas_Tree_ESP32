@@ -15,7 +15,7 @@ with sync_playwright() as pw:
         if path=='/scan/cmd':state['state']=0
         if path.startswith('/scan/'):return r.fulfill(json=state)
         r.fulfill(status=404,body='')
-    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:d.accept());home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=corner2'
+    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:d.accept());home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=focus3'
     with home.expect_popup() as pop:home.click('#optStart')
     s=pop.value;s.wait_for_selector('#capture')
     import json
@@ -26,5 +26,7 @@ with sync_playwright() as pw:
       accept(leds.map(({id,x,y,z})=>{const f=400/Math.tan(Math.PI/6)/(720+cos*y-sin*x);return {id,x:400+f*(cos*x+sin*y),y:300-f*(z-230),confidence:1}}));
      }}""",leds)
     s.wait_for_function('project.raw.filter(Boolean).length>480',timeout=9000)
-    s.click('#return');home.wait_for_function('!document.getElementById("review").hidden');home.wait_for_timeout(250);assert state['state']==0
+    assert s.evaluate('deadline>Date.now()')
+    s.evaluate('deadline=Date.now()-1');s.wait_for_selector('#expired');assert s.is_disabled('#capture')
+    s.click('#stop');s.wait_for_function('received');assert s.is_visible('#return') and 'Received' in s.inner_text('#hint');home.wait_for_function('!document.getElementById("review").hidden');home.wait_for_timeout(250);assert state['state']==0
     print('File camera, hosted burst launcher, map handoff and stop passed');b.close()

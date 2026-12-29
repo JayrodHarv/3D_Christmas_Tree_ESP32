@@ -444,7 +444,10 @@ function updateScanUI(data) {
   const idle   = document.getElementById('scan-idle');
   const active = document.getElementById('scan-active');
   const optStop=document.getElementById('optStop');
-  if(data.state!==3&&!optStop.hidden)setText('optStatus','Light pattern stopped. Start again if you need more views.');
+  if(data.state!==3&&!optStop.hidden){
+    const timedOut=Date.now()>=Number(optStop.dataset.until);
+    setText('optStatus',timedOut?'Five-minute limit reached. Finish the scan in the camera tab.':'Light pattern stopped. Start again if you need more views.');
+  }
   optStop.hidden=data.state!==3;
   for(const el of active.querySelectorAll('button'))el.disabled=data.state===3&&!el.classList.contains('danger');
   active.querySelector('.scan-progress').hidden=data.state===3;
@@ -1925,7 +1928,7 @@ function createScanner(preview) {
   }
   for(const b of $('labTabs').children) b.onclick=safe(()=>page(b.dataset.page));
   // Set this to your own hosted guided.html to enable one-tap launch by default.
-  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=corner2';
+  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=focus3';
   const optNote=text=>setText('optStatus',text);
   let link;
   $('optStart').disabled=offline;
@@ -1933,7 +1936,7 @@ function createScanner(preview) {
   $('optUrl').oninput=()=>{
     const web=!!$('optUrl').value.trim();
     setText('optStart',web?'Start burst scan':'Start light pattern');
-    setText('guideTip',web?'Hold still through each burst. Follow MOVE and SETTLE. Reverse at a wall.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
+    setText('guideTip',web?'Step sideways only on MOVE. Finish sends your map here for review.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
   };
   $('optUrl').oninput();
   async function stopOptical(){
@@ -1960,17 +1963,19 @@ function createScanner(preview) {
       check(res.ok,'Cannot start. Stop any other scan and check firmware.');
       $('optStop').hidden=false;
       optNote(`Pattern started for ${n} LEDs. Open the scanner. Stop here or with remote Power.`);
-      if(link)link.tab.location.replace(url.href);
+      $('optStop').dataset.until=Date.now()+300000;
+      if(link){url.hash+='&until='+$('optStop').dataset.until;link.tab.location.replace(url.href);}
       fetchScanStatus();
     }catch(e){link?.tab.close();link=null;$('optStart').disabled=false;throw e}
   });
   window.addEventListener('message',e=>safe(async()=>{
-    if(!link||e.source!==link.tab||e.origin!==link.origin||e.data?.type!=='optical'||e.data.nonce!==link.token)return;
+    if(!link||e.source!==link.tab||e.origin!==link.origin||!['optical','finish'].includes(e.data?.type)||e.data.nonce!==link.token)return;
+    const sender=link;link=null;
+    safe(stopOptical)();
+    if(e.data.type==='finish'){note('Scan ended without a 3D map. Capture at least two overlapping angles.');return;}
     const p=parseProject(e.data.project);
     check(p.ledCount===NUM_LEDS,'LED count changed. Do not apply this scan.');
-    if(!open(p))return;
-    link.tab.postMessage({type:'received',nonce:link.token},link.origin);link=null;
-    await stopOptical();
+    sender.tab.postMessage({type:open(p)?'received':'declined',nonce:sender.token},sender.origin);
   })());
   click('manageMap',()=>page('review'));
   click('goScanner',()=>{settings();page('acquire');note('Start a burst scan, or expand fixed-camera capture for photos.');});
@@ -2429,6 +2434,8 @@ function createScanner(preview) {
     });
     const changes=suggestions.filter((p,i)=>!same(p,final[i])).length;
     setText('qualityStats',points.filter(Boolean).length+' / '+points.length+' mapped · '+flags.filter(Boolean).length+' to review');
+    const missing=final.filter(p=>!p).length;
+    setText('mapGuide',missing?`${missing} LEDs missing. Review suggestions or edit individual LEDs before applying.`:'All LEDs have positions. Preview the final map before applying it.');
     setText('acceptAll','Accept suggestions ('+changes+')');$('acceptAll').disabled=!changes;
     $('mapUndo').disabled=!history.length;$('mapRedo').disabled=!future.length;
     $('nextFlag').disabled=!flags.includes(true);
@@ -2475,7 +2482,7 @@ function createScanner(preview) {
   };
   map.onpointercancel=()=>drag=null;
   map.onpointerup=e=>{
-    if(drag&&!drag.moved){let best=14,target=index;for(const [x,y,i] of dots){const d=Math.hypot(x-e.offsetX,y-e.offsetY);if(d<=best){target=i;best=d;}}select(target);}
+    if(drag&&!drag.moved){let best=14,target=index;for(const [x,y,i] of dots){const d=Math.hypot(x-e.offsetX,y-e.offsetY);if(d<=best){target=i;best=d;}}if(best<14)$('inspectLed').open=true;select(target);}
     drag=null;
   };
   map.onwheel=e=>{e.preventDefault();zoom=Math.min(25,Math.max(.2,zoom*Math.exp(-e.deltaY*.001)));drawMap();};

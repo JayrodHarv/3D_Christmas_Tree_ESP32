@@ -1,6 +1,11 @@
 #pragma once
 namespace optical {
-constexpr unsigned slotMs=120, greenSlots=50, slots=greenSlots+15;
+// Slot zero is a single green reference; only the data slots are 120 ms.
+constexpr unsigned slotMs=120, greenMs=2000, greenSlots=1, slots=greenSlots+15;
+inline unsigned slotAt(unsigned elapsed){
+    const unsigned t=elapsed%(greenMs+15*slotMs);
+    return t<greenMs?0:greenSlots+(t-greenMs)/slotMs;
+}
 // Shortened extended Hamming: XOR of all set positions must be zero
 // before adding overall parity in position 15. Alternate polarity on air.
 inline char color(unsigned index,unsigned slot){

@@ -10,12 +10,14 @@ int main(int argc, char**) {
         }
         return 0;
     }
-    static_assert(optical::slots == 65 && optical::slotMs == 120, "receiver timing changed");
+    static_assert(optical::slots == 16 && optical::slotMs == 120, "receiver timing changed");
+    assert(optical::slotAt(1999)==0 && optical::slotAt(2000)==1);
+    assert(optical::slotAt(3799)==15 && optical::slotAt(3800)==0);
     for(unsigned id=0;id<1023;id++){
-        for(unsigned j=0;j<50;j++)assert(optical::color(id,j)=='G');
+        assert(optical::color(id,0)=='G');
         unsigned data=0,check=0,parity=0;
         for(unsigned p=15;p>0;p--){
-            char c=optical::color(id,p+49);assert(c=='R'||c=='B');
+            char c=optical::color(id,p);assert(c=='R'||c=='B');
             unsigned b=(c=='B')^((p-1)&1);parity^=b;
             if(p==15)continue;
             if(b)check^=p;

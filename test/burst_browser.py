@@ -19,7 +19,7 @@ with sync_playwright() as p:
           ctx.fillStyle='black';ctx.fillRect(0,0,800,600);
           const elapsed=performance.now()-window.begin;
           if(elapsed<0)return;
-          const slot=slots[Math.floor(elapsed/120)%slots.length];
+          const t=elapsed%3800,slot=slots[t<2000?0:1+Math.floor((t-2000)/120)];
           const a=window.viewAngle||0,c=Math.cos(a),s=Math.sin(a);
           for(const {id,x,y,z} of leds){
             const f=400/Math.tan(Math.PI/6)/(720+100*Math.sin(a*3)+c*y-s*x);
@@ -33,6 +33,8 @@ with sync_playwright() as p:
     page.on('console',lambda msg:print(msg.text))
     page.evaluate("""()=>{const fn=handle;handle=s=>{fn(s);if(s.points||s.error)console.log(JSON.stringify([s.points?.length,s.corrected,s.empty,s.error,s.drift,lastPass]))}}""")
     page.click('#capture');page.wait_for_function('running',timeout=4000)
+    assert page.is_visible('#coverage') and page.is_hidden('#stats')
+    assert page.evaluate('stage.offsetHeight>innerHeight*.55 && document.querySelector("#stop").getBoundingClientRect().bottom<=innerHeight')
     assert page.locator('#debug').count()==1
     page.click('#debug')
     page.evaluate('window.begin=performance.now()+200')

@@ -274,24 +274,30 @@
       <div class="labGrid">
         <section class="labCard">
           <div class="line"><h2>Coordinate map</h2><small id="qualityStats"></small></div>
-          <div class="labRow"><select id="mapVersion" aria-label="Coordinate version"><option value="final">Final</option><option value="raw">Raw</option><option value="suggested">Suggested</option></select><label><input id="strand" type="checkbox"> Strand</label><button id="fitMap">Reset view</button></div>
           <canvas id="coordView" aria-label="Rotatable LED coordinates"></canvas>
+          <small>Drag to rotate. Tap a light to edit it.</small>
+          <div class="labRow"><button id="loadMap">Load from tree</button><button id="previewMap">Preview in Animator</button></div>
+          <details><summary>View options</summary>
+          <div class="labRow"><select id="mapVersion" aria-label="Coordinate version"><option value="final">Final</option><option value="raw">Raw</option><option value="suggested">Suggested</option></select><label><input id="strand" type="checkbox"> Strand</label><button id="fitMap">Reset view</button></div>
           <div class="labRow legend"><span>Measured</span><span>Review</span><span>Changed</span><span>Selected</span></div>
-          <small>Click an LED to select. Drag to rotate, shift-drag to pan, scroll to zoom. Missing LEDs can be selected by index.</small>
-          <div class="labRow"><button id="loadMap">Load from tree</button><button id="sampleMap">Example map</button><button id="previewMap">Preview in Animator</button></div>
+          <button id="sampleMap">Example map</button></details>
         </section>
         <section class="labCard">
-          <div class="line"><h2>Inspect LED</h2><div class="labRow"><button id="mapUndo">Undo</button><button id="mapRedo">Redo</button></div></div>
+          <h2>Review &amp; apply</h2>
+          <p id="mapGuide"></p>
+          <div class="labRow"><button id="acceptAll">Accept suggestions</button><button id="levelMap">Level tree</button></div>
+          <div class="labRow"><button id="mapUndo">Undo</button><button id="mapRedo">Redo</button></div>
+          <div class="labRow"><button id="exportMap">Export JSON</button><button id="applyMap" class="labPrimary">Apply to tree</button></div>
+          <details id="inspectLed"><summary>Edit individual LEDs</summary>
           <div class="labRow"><button id="ledPrev" aria-label="Previous LED">←</button><input type="number" aria-label="LED index" id="ledIndex" min="0" value="0"><button id="ledNext" aria-label="Next LED">→</button><button id="nextFlag">Next issue</button></div>
           <div class="labFields xyz"><label>X · mm<input id="pointX" type="number" step="any"></label><label>Y · mm<input id="pointY" type="number" step="any"></label><label>Z · mm<input id="pointZ" type="number" step="any"></label></div>
           <div class="labRow"><button id="moveLed">Set XYZ</button><button id="interpolate">Interpolate</button><button id="restoreLed">Reset LED</button></div>
           <small id="ledMetrics"></small><div id="ledViews"></div>
           <div class="labRow"><button id="identifyLed">Identify on tree</button><button id="revisit">Rescan…</button></div>
           <small>Adjust strand spacing in Tree Config. Review suggested repairs before accepting. Only bounded gaps and outliers are interpolated. Manual edits are preserved.</small>
-          <div class="labRow"><button id="acceptOne">Accept LED</button><button id="acceptAll">Accept suggestions</button><button id="levelMap">Level tree</button></div>
+          <button id="acceptOne">Accept LED</button></details>
         </section>
       </div>
-      <div class="labBar labCard"><small>Export uses Final in physical LED order. Resolve all missing positions before applying.</small><div class="labRow"><button id="exportMap">Export JSON</button><button id="applyMap" class="labPrimary">Apply to tree</button></div></div>
     </div>
     <section id="deviceTools" hidden>
       <div class="line"><h2>Tree setup &amp; diagnostics</h2><small id="s-coords"></small></div>

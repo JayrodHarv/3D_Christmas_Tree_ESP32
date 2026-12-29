@@ -91,7 +91,7 @@ void scan_tick() {
     if(s_state==SCAN_OPTICAL){
         const uint32_t elapsed=millis()-opticalStart;
         if(elapsed>=300000){scan_stop();return;}
-        const int slot=(elapsed/optical::slotMs)%optical::slots;
+        const int slot=optical::slotAt(elapsed);
         if(slot==lastSlot)return;
         lastSlot=slot;
         for(int i=0;i<treeSettings.ledCount;i++){
