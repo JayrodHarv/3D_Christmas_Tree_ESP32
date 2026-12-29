@@ -1,6 +1,7 @@
 #include "web.h"
 #include "../ir/ir.h"
 #include "network.h"
+#include <WiFi.h>
 #include "library.h"
 #include "../leds/leds.h"
 #include "../anim/scheduler.h"
@@ -109,6 +110,7 @@ static void setup_routes() {
         JsonDocument doc;
         doc["setup_ap"]=networkPortal();
         doc["setup_ssid"]=AP_SSID;
+        if(!networkPortal() && WiFi.status()==WL_CONNECTED) doc["wifi_ssid"]=WiFi.SSID();
         doc["num_leds"]           = treeSettings.ledCount;
         scheduler_status(doc);
         doc["remote_revision"]=ir_revision();

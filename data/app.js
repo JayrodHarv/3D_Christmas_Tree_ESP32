@@ -27,24 +27,25 @@ window.addEventListener('DOMContentLoaded', () => {
     scanDeferred=true;document.getElementById('firstScan').hidden=true;
   };
   document.getElementById('scanNow').onclick=()=>{
-    location.hash='setup';document.getElementById('page-acquire').click();
+    location.hash='scan';
   };
   const scanner=createScanner(rows=>{
     editor ??= createEditor();
-    editor.importLEDs(rows,'Setup · final map');
+    editor.importLEDs(rows,'Scan · '+document.getElementById('mapVersion').value);
     location.hash='animator';
   });
   function navigate() {
-    const page=location.hash==='#setup'?'setup':
+    const page=['#settings','#setup'].includes(location.hash)?'settings':location.hash==='#scan'?'scan':
       location.hash==='#animator' || (!location.hash && offline)?'studio':'controls';
-    for(const [id,tab] of [['studio','animTab'],['controls','controlsTab'],['setup','setupTab']]) {
+    document.getElementById('setup').hidden=!['settings','scan'].includes(page);
+    for(const [id,tab] of [['studio','animTab'],['controls','controlsTab'],['settings','settingsTab'],['scan','scanTab']]) {
       document.getElementById(id).hidden=id!==page;
       const link=document.getElementById(tab);
       if(id===page) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     }
     stopScanPolling();
-    if(page!=='setup') scanner.leave();
+    if(page==='settings') scanner.showSettings();
     consoleView.show(page==='controls');
     if(page==='studio') {
       editor ??= createEditor();
@@ -52,7 +53,7 @@ window.addEventListener('DOMContentLoaded', () => {
     } else {
       editor?.pause();
       if(page==='controls') movies.refresh();
-      if(!offline && page==='setup') fetchScanStatus();
+      if(!offline && page==='scan') fetchScanStatus();
     }
     window.scrollTo(0,0);
   }
@@ -301,7 +302,7 @@ async function fetchStatus() {
     updateUI(data);
     return data;
   } catch (e) {
-    if(id===statusRequest) consoleView.connection(false);
+    if(id===statusRequest){consoleView.connection(false);setText('wifiLabel','Wi-Fi network');setText('wifiName','Tree unreachable');}
   } finally {
     clearTimeout(timer);
     if(id===statusRequest) statusPending=false;
@@ -321,7 +322,8 @@ function updateUI(data) {
     const help=data.setup_ap?'Use the setup portal to join a home network.':'Disconnect from home Wi-Fi and reopen the '+data.setup_ssid+' setup network.';
     if(document.getElementById('wifiHelp').textContent!==help)setText('wifiHelp',help);
   }
-  document.dispatchEvent(new CustomEvent('tree-count',{detail:NUM_LEDS}));
+  setText('wifiLabel',data.setup_ap?'Setup network':data.wifi_ssid?'Connected Wi-Fi':'Wi-Fi network');
+  setText('wifiName',data.setup_ap?data.setup_ssid:(data.wifi_ssid||'Not available'));
 
   paintPlaying(data.animation || '');
   consoleView.update(data);
@@ -412,8 +414,9 @@ async function scanCmd(action) {
 
 async function scanGoto() {
   const idx = prompt('Go to LED index (0 - ' + (NUM_LEDS - 1) + '):');
-  if (idx === null || idx === '') return;
-  await fetch(`/scan/cmd?action=goto&index=${parseInt(idx)}`);
+  if (idx === null || !idx.trim()) return;
+  if(!Number.isInteger(+idx)||+idx<0||+idx>=NUM_LEDS)return alert('Choose an LED index from 0 to '+(NUM_LEDS-1)+'.');
+  await fetch(`/scan/cmd?action=goto&index=${+idx}`);
   fetchScanStatus();
 }
 
@@ -449,17 +452,17 @@ function updateScanUI(data) {
     setText('optStatus',timedOut?'Five-minute limit reached. Finish the scan in the camera tab.':'Light pattern stopped. Start again if you need more views.');
   }
   optStop.hidden=data.state!==3;
-  for(const el of active.querySelectorAll('button'))el.disabled=data.state===3&&!el.classList.contains('danger');
-  active.querySelector('.scan-progress').hidden=data.state===3;
   document.getElementById('optStart').disabled=offline||data.state!==0;
   const running = data.state !== 0;   // 0 = SCAN_IDLE
 
   idle.style.display   = running ? 'none'  : 'block';
-  active.style.display = running ? 'block' : 'none';
+  active.style.display = running && data.state!==3 ? 'block' : 'none';
+  const tools=document.getElementById('deviceTools');
+  tools.hidden=data.state===3;if(running&&!tools.hidden)tools.open=true;
 
-  if(!running || document.getElementById('setup').hidden) stopScanPolling();
+  if(!running || document.getElementById('scan').hidden) stopScanPolling();
   else if(!scanInterval) startScanPolling();
-  if (running) {
+  if (running && data.state!==3) {
     scanPaused=data.state===2;
     setText('btn-pause',scanPaused?'▶ Resume':'Ⅱ Pause');
     setText('scan-current', data.current);
@@ -1784,102 +1787,8 @@ function createEditor() {
   return {refresh,pause,importLEDs};
 }
 
-// Self-contained so file:// and the existing ESP32 routes can run the same worker.
 function scanEngine() {
   const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
-  function detect({pixels,background,width:w,height:h,threshold,crop}) {
-    // Score small neighborhoods, not single hot pixels. Keep a second peak for ambiguity.
-    const step=Math.max(2,Math.round(h/300)),cols=Math.ceil(w/step);
-    const sums=new Float32Array(cols*Math.ceil(h/step)),edge=Math.floor(w*crop/100);
-    function intensity(k) {
-      return ((pixels[k]+2*pixels[k+1]+pixels[k+2])-(background?background[k]+2*background[k+1]+background[k+2]:0))/4;
-    }
-    for(let y=0;y<h;y++) {
-      const row=Math.floor(y/step)*cols;
-      for(let x=edge,k=(y*w+edge)*4;x<w-edge;x++,k+=4) {
-        const v=intensity(k);
-        if(v>=threshold) sums[row+Math.floor(x/step)]+=v;
-      }
-    }
-    let best=0,peak=0;
-    for(let i=0;i<sums.length;i++) if(sums[i]>peak){best=i;peak=sums[i];}
-    if(!peak) return null;
-    const bx=best%cols,by=Math.floor(best/cols),r=step*4;
-    let other=0,total=0,sx=0,sy=0,max=0,count=0;
-    for(let i=0;i<sums.length;i++) if(sums[i]>other && (Math.abs(i%cols-bx)>4 || Math.abs(Math.floor(i/cols)-by)>4)) other=sums[i];
-    for(let y=Math.max(0,by*step-r);y<Math.min(h,by*step+r);y++)
-      for(let x=Math.max(edge,bx*step-r);x<Math.min(w-edge,bx*step+r);x++) {
-        const v=intensity((y*w+x)*4);
-        if(v<threshold) continue;
-        count++;const weight=v*v;total+=weight;sx+=x*weight;sy+=y*weight;max=Math.max(max,v);
-      }
-    const confidence=Math.min(1,count/5,max/160)*(1-.85*other/peak);
-    return {x:sx/total,y:sy/total,confidence,brightness:Math.round(max)};
-  }
-  // Weighted closest intersection of camera rays. Reject nearly parallel rays.
-  function fit(rays) {
-    const a=Array.from({length:3},()=>[0,0,0,0]);
-    for(const {d,o,weight} of rays) for(let i=0;i<3;i++) for(let j=0;j<3;j++) {
-      const p=weight*(Number(i===j)-d[i]*d[j]);
-      a[i][j]+=p;a[i][3]+=p*o[j];
-    }
-    for(let i=0;i<3;i++) {
-      for(let j=i+1;j<3;j++) if(Math.abs(a[j][i])>Math.abs(a[i][i])) [a[i],a[j]]=[a[j],a[i]];
-      const pivot=a[i][i];if(Math.abs(pivot)<1e-5) return null;
-      for(let k=i;k<4;k++) a[i][k]/=pivot;
-      for(let j=0;j<3;j++) if(j!==i) {
-        const factor=a[j][i];for(let k=i;k<4;k++) a[j][k]-=a[i][k]*factor;
-      }
-    }
-    return a.map(row=>row[3]);
-  }
-  function solve({views,config}) {
-    const {distance:D,width,height,fov,rotation,calibration}=config;
-    const K=calibration?.K,fx=K?.[0][0]??width/2/Math.tan(fov*Math.PI/360),fy=K?.[1][1]??fx;
-    const cx=K?.[0][2]??width/2,cy=K?.[1][2]??height/2;
-    const [k1=0,k2=0,p1=0,p2=0,k3=0]=calibration?.distCoeffs??[];
-    function distort(x,y) {
-      const r=x*x+y*y,g=1+r*(k1+r*(k2+r*k3));
-      return [x*g+2*p1*x*y+p2*(r+2*x*x),y*g+p1*(r+2*y*y)+2*p2*x*y];
-    }
-    const raw=[],quality=[];
-    for(let id=0;id<views[0].length;id++) {
-      const rays=[];
-      views.forEach((v,i)=>{
-        const p=v[id];if(!p || p.confidence<.1) return;
-        const c=[1,0,-1,0][i],s=[0,1,0,-1][i]*rotation;
-        const u=(p.x-cx)/fx,t=(p.y-cy)/fy;let x=u,y=t;
-        if(calibration) for(let j=0;j<10;j++){const [a,b]=distort(x,y);x+=u-a;y+=t-b;}
-        const len=Math.hypot(x,1,y);if(!Number.isFinite(len)) return;
-        const d=[(c*x+s)/len,(c-s*x)/len,-y/len];
-        function error([X,Y,Z]) {
-          const depth=D+s*X+c*Y;if(depth<=0) return Infinity;
-          const [a,b]=distort((c*X-s*Y)/depth,-Z/depth);
-          return Math.hypot(a*fx+cx-p.x,b*fy+cy-p.y);
-        }
-        rays.push({d,o:[-D*s,-D*c,0],weight:p.confidence,error});
-      });
-      let best=null;
-      // Only discard a bad observation when at least three others support a point.
-      const sets=[rays];if(rays.length===4) rays.forEach(r=>sets.push(rays.filter(q=>q!==r)));
-      for(const set of sets) {
-        if(set.length<2) continue;
-        const p=fit(set);if(!p || !p.every(Number.isFinite)) continue;
-        const error=set.reduce((sum,r)=>sum+r.error(p),0)/set.length;
-        const cost=error+(rays.length-set.length)*3;
-        if(Number.isFinite(cost) && (!best || cost<best.cost)) best={p,cost,error,used:set.length};
-      }
-      raw.push(best?.p??null);
-      quality.push({used:best?.used??0,error:best?.error??null,views:rays.length,weak:rays.some(r=>r.weight<.5)});
-    }
-    const valid=raw.filter(Boolean);
-    if(valid.length) {
-      const origin=[0,0,Infinity];
-      for(const p of valid){origin[0]+=p[0]/valid.length;origin[1]+=p[1]/valid.length;origin[2]=Math.min(origin[2],p[2]);}
-      for(const p of valid) for(let i=0;i<3;i++) p[i]-=origin[i];
-    }
-    return {raw,quality};
-  }
   function interpolate(a,b,f){return a.map((v,i)=>v+(b[i]-v)*f);}
   function suggest({raw,quality,limit}) {
     const out=raw.map((p,i)=>{
@@ -1895,38 +1804,28 @@ function scanEngine() {
     }
     return out.map((p,i)=>p??raw[i]);
   }
-  return {solve,detect,suggest,distance,interpolate};
+  return {suggest,distance,interpolate};
 }
 
 function createScanner(preview) {
-  const $=id=>document.getElementById(id),S=scanEngine(),names=['Front','Right','Back','Left'];
-  const video=$('cameraFeed'),canvas=$('observations'),map=$('coordView');
-  const photo=document.createElement('canvas'),ctx=photo.getContext('2d',{willReadFrequently:true});
+  const $=id=>document.getElementById(id),S=scanEngine(),map=$('coordView');
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const same=(a,b)=>a===b || (!!a && !!b && a.every((v,i)=>v===b[i]));
-  const populated=p=>!!p.burst||p.raw.some(Boolean)||p.views.some(v=>v.some(Boolean));
   const finite=Number.isFinite,validPoint=p=>Array.isArray(p)&&p.length===3&&p.every(finite);
   function check(ok,message){if(!ok) throw Error(message);}
-  function note(message,error=false){setText('labStatus',message);$('labStatus').classList.toggle('error',error);}
+  function note(message,error=false){
+    const id=$('settings').hidden?'labStatus':'settingsStatus';
+    setText(id,message);$(id).classList.toggle('error',error);
+  }
   function blank(n) {
     const empty=()=>Array(n).fill(null);
     return {version:1,ledCount:n,config:{distance:1905,fov:60,rotation:1,width:0,height:0},
-      views:names.map(empty),raw:empty(),final:empty(),quality:[],stale:false};
+      views:Array.from({length:4},empty),raw:empty(),final:empty(),quality:[],stale:false};
   }
-  let project=blank(NUM_LEDS||550),side=0,index=0,history=[],future=[],suggestions=[],flags=[];
-  let busy=false,cancel=false,owned=false,stream=null,worker,customCount=false,dirty=false;
+  let project=blank(NUM_LEDS||550),index=0,history=[],future=[],suggestions=[],flags=[];
+  let busy=false,owned=false,dirty=false;
   const safe=fn=>async()=>{if(busy)return;try{await fn();}catch(e){note(e.message,true);}};
   function click(id,fn){$(id).onclick=safe(fn);}
-  function page(id) {
-    for(const b of $('labTabs').children){const selected=b.dataset.page===id;$(b.dataset.page).hidden=!selected;b.setAttribute('aria-pressed',selected);}
-    if(id!=='acquire') closeCamera();
-    $('resetScan').parentElement.hidden=$('labStatus').parentElement.hidden=id==='remotePanel';
-    if(id==='remotePanel'&&!remoteDirty) refreshRemote();
-    if(id==='treeConfig') configSummary();
-    if(id==='review') review();
-    if(id==='deviceTools'&&!offline) fetchScanStatus();
-  }
-  for(const b of $('labTabs').children) b.onclick=safe(()=>page(b.dataset.page));
   // Set this to your own hosted guided.html to enable one-tap launch by default.
   const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=final4';
   const optNote=text=>setText('optStatus',text);
@@ -1935,7 +1834,7 @@ function createScanner(preview) {
   $('optUrl').value=hostedScanner;
   $('optUrl').oninput=()=>{
     const web=!!$('optUrl').value.trim();
-    setText('optStart',web?'Start burst scan':'Start light pattern');
+    setText('optStart',web?'Start scan':'Start light pattern');
     setText('guideTip',web?'Step sideways only on MOVE. Finish sends your map here for review.':'Download the scanner, start the lights, then open the file. Save your project and use Open JSON here.');
   };
   $('optUrl').oninput();
@@ -1953,7 +1852,7 @@ function createScanner(preview) {
     if(!confirm(`Start five minutes of flashing colors for ${n} lights? Keep photosensitive viewers away. Stop with remote Power or Stop lights.`))return;
     if(url){
       const token=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-      url.hash=new URLSearchParams({from:location.origin,token,count:n,distance:$('camDistance').value});
+      url.hash=new URLSearchParams({from:location.origin,token,count:n,distance:number('camDistance')});
       const tab=window.open('about:blank','_blank');check(tab,'Allow pop-ups or use Download scanner.');
       link={tab,token,origin:url.origin};
     }else link=null;
@@ -1977,56 +1876,9 @@ function createScanner(preview) {
     check(p.ledCount===NUM_LEDS,'LED count changed. Do not apply this scan.');
     sender.tab.postMessage({type:open(p)?'received':'declined',nonce:sender.token},sender.origin);
   })());
-  click('manageMap',()=>page('review'));
-  click('goScanner',()=>{settings();page('acquire');note('Start a burst scan, or expand fixed-camera capture for photos.');});
-  click('goReview',()=>{settings();page('review');note('Select an LED or load a coordinate map.');});
-  function configSummary() {
-    const n=project.ledCount,locked=$('scanCount').disabled,mismatch=NUM_LEDS>0&&NUM_LEDS!==n;
-    setText('configPlan',`${n} LEDs × 4 views = ${n*4} frames`);
-    setText('configRange','0 – '+(n-1));setText('deviceCount',NUM_LEDS||'—');
-    setText('countHint',locked?'Count locked to protect existing positions. Save your work and choose New to change it.':'Use the total number of individually addressed lights, in wire order.');
-    $('configMismatch').hidden=!mismatch;
-    setText('configMismatch',mismatch?'Counts differ. Live scanning and installation require a match. You can still import, edit and export.':'');
-    $('matchController').hidden=!mismatch||locked;
-  }
-  click('matchController',()=>{$('scanCount').value=NUM_LEDS;$('scanCount').onchange();customCount=false;});
   function number(id) {
     const input=$(id);check(input.value!=='' && input.checkValidity(),'Check '+(input.labels?.[0]?.firstChild.textContent||id));return +input.value;
   }
-  function settings() {
-    const cfg=project.config;
-    Object.assign(cfg,{distance:number('camDistance'),fov:number('camFov'),rotation:+$('rotation').value});
-    project.options={};for(const id of ['settle','threshold','crop','maxSpace']) project.options[id]=number(id);
-    return cfg;
-  }
-  function invalidate(){dirty=true;if(project.raw.some(Boolean) && (project.quality.length || project.views.some(v=>v.some(Boolean)))) project.stale=true;}
-  for(const id of ['camDistance','camFov','rotation']) $(id).onchange=()=>{if(project.views.some(v=>v.some(Boolean)))invalidate();refresh();};
-  function restore(p) {
-    archive=null;setText('archiveFrames','Choose photo folder');
-    project=p;side=index=0;history=[];future=[];dirty=false;
-    $('scanCount').value=p.ledCount;$('camDistance').value=p.config.distance;$('camFov').value=p.config.fov;$('rotation').value=p.config.rotation;
-    for(const id of ['settle','threshold','crop','maxSpace']) $(id).value=p.options?.[id]??$(id).defaultValue;
-    prepareFinal();
-    $('retryIndex').value=0;$('mapVersion').value='final';resetView();refresh();
-  }
-  function permit(){return !dirty||confirm('Replace this workspace? Save a project first to keep your changes.');}
-  click('resetScan',()=>{
-    if(!permit())return;
-    const next=blank(project.ledCount);
-    next.config.rotation=+$('rotation').value;
-    next.options={settle:number('settle'),maxSpace:number('maxSpace')};
-    closeCamera();restore(next);page('treeConfig');note('New scan. Check tree settings before capturing.');
-  });
-  document.addEventListener('tree-count',e=>{
-    if(!busy&&!customCount&&project.ledCount!==e.detail&&!populated(project) && e.detail>0 && e.detail<=50000) {
-      project={...blank(e.detail),config:project.config};refresh();
-    } else if(!$('treeConfig').hidden && $('deviceCount').textContent!==String(e.detail)) configSummary();
-  });
-  $('scanCount').onchange=()=>{
-    const n=+$('scanCount').value;
-    if(!Number.isInteger(n)||n<1||n>50000||populated(project)) {note('Start a new scan to change the count (1–50,000).',true);$('scanCount').value=project.ledCount;return;}
-    customCount=true;project={...blank(n),config:project.config};$('retryIndex').value=0;refresh();
-  };
   function save(data,name) {
     const link=document.createElement('a');link.download=name;
     link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
@@ -2035,13 +1887,6 @@ function createScanner(preview) {
     click(button,()=>$(input).click());
     $(input).onchange=safe(async()=>{const files=Array.from($(input).files);$(input).value='';if(files.length) await fn(files);});
   }
-  function lens(data) {
-    const K=data.K,d=data.distCoeffs??[];
-    check(Array.isArray(K)&&K.length===3&&K.every(validPoint)&&K[0][0]>0&&K[1][1]>0&&Array.isArray(d)&&[0,4,5].includes(d.length)&&d.every(finite),'Expected a 3×3 K and optional 4 or 5 distCoeffs.');
-    return {K,distCoeffs:d};
-  }
-  picker('calibrate','calFile',async([file])=>{project.config.calibration=lens(JSON.parse(await file.text()));invalidate();refresh();note('Lens calibration loaded. Use the same image size as calibration.');});
-  click('clearLens',()=>{delete project.config.calibration;invalidate();refresh();note('Using horizontal field of view.');});
   function parseMap(data) {
     const rows=data.leds??data;
     check(Array.isArray(rows)&&rows.length>0&&rows.length<=50000,'Expected a nonempty LED map.');
@@ -2054,40 +1899,28 @@ function createScanner(preview) {
     const n=p.ledCount,c=p.config,series=v=>Array.isArray(v)&&v.length===n;
     check(p.version===1&&Number.isInteger(n)&&n>0&&n<=50000&&c&&finite(c.distance)&&c.distance>0&&c.fov>0&&c.fov<180&&[1,-1].includes(c.rotation),'Invalid scan project or calibration.');
     check([c.width,c.height].every(x=>Number.isInteger(x)&&x>=0&&x<=16384)&&c.width*c.height<=32000000,'Unsupported image size.');
-    if(c.calibration) c.calibration=lens(c.calibration);
     check([p.raw,p.final].every(v=>series(v)&&v.every(x=>x===null||validPoint(x))) && Array.isArray(p.quality)&&(!p.quality.length||series(p.quality)&&p.quality.every(q=>q&&(q.error===null||finite(q.error)))),'Invalid map data.');
     check(Array.isArray(p.views)&&p.views.length===4&&p.views.every(v=>series(v)&&v.every(d=>d===null||d.missing===true||[d.x,d.y,d.confidence].every(finite)&&d.x>=0&&d.y>=0&&d.x<c.width&&d.y<c.height&&d.confidence>=0&&d.confidence<=1)),'Invalid view data.');
     return p;
   }
   function open(p) {
-    if(!permit()) return;
-    if(!p.options){
-      p.options={maxSpace:number('maxSpace'),settle:number('settle')};
-      if(!p.views.some(v=>v.some(Boolean)))p.config.rotation=+$('rotation').value;
-    }
-    closeCamera();customCount=true;restore(p);page(p.raw.some(Boolean)?'review':populated(p)?'acquire':'treeConfig');
-    note(p.stale?'Observations changed. Triangulate before exporting.':'Loaded project for '+p.ledCount+' LEDs.');
+    if(dirty&&!confirm('Replace this workspace? Save a project first to keep your changes.'))return;
+    check(!p.stale && p.raw.some(Boolean),'No usable map. Finish a guided scan from at least two angles.');
+    const spacing=p.options?.maxSpace;
+    p.options={maxSpace:finite(spacing)&&spacing>=1&&spacing<=1000000?spacing:controller?.settings.spacing||200};
+    project=p;index=0;history=[];future=[];prepareFinal();
+    $('mapVersion').value='final';$('ledIndex').max=p.ledCount-1;
+    $('review').hidden=false;$('saveScan').disabled=false;
+    if(location.hash!=='#scan')location.hash='scan';
+    resetView();review();
+    setText('labStatus','Loaded '+p.ledCount+' LEDs. Review the map before applying.');
     dirty=true;return true;
   }
   picker('openScan','scanFile',async([file])=>{
     const data=JSON.parse(await file.text());
     if(open(data.views?parseProject(data):parseMap(data))&&data.views&&!offline&&!$('optStop').hidden)await stopOptical();
   });
-  click('saveScan',()=>{settings();save(project,'tree-scan.json');dirty=false;note('Project download requested. Includes measurements and edits, not photos.');});
-  click('sampleMap',()=>{const raw=bundledPoints(true);open({...blank(raw.length),raw,final:raw.slice()});});
-  // One worker request at a time bounds memory even when importing thousands of photos.
-  function compute(op,data,transfer=[]) {
-    if(!worker) {
-      const code=`const S=(${scanEngine.toString()})();onmessage=({data:{op,data}})=>{try{postMessage({result:S[op](data)})}catch(e){postMessage({error:e.message})}}`;
-      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
-      try{worker=new Worker(url);}finally{URL.revokeObjectURL(url);}
-    }
-    return new Promise((resolve,reject)=>{
-      worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.result);
-      worker.onerror=()=>{worker.terminate();worker=null;reject(Error('Image worker failed. Check browser support.'));};
-      worker.postMessage({op,data},transfer);
-    });
-  }
+  click('saveScan',()=>{save(project,'tree-scan.json');dirty=false;note('Project download requested. Includes measurements and edits, not photos.');});
   async function request(path,options={}) {
     check(!offline,'Open Tree Studio from the controller for this operation.');
     const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),options.body?20000:5000);
@@ -2146,236 +1979,27 @@ function createScanner(preview) {
   saveRemote.onclick=()=>refreshRemote(true);
   reloadRemote.onclick=()=>{if(!remoteDirty||confirm('Discard unsaved favorite changes?'))refreshRemote();};
   document.addEventListener('remote-revision',e=>{
-    if($('setup').hidden||$('remotePanel').hidden||remoteBusy||!remoteRecord||remoteRecord.favorites.revision===e.detail)return;
+    if($('settings').hidden||remoteBusy||!remoteRecord||remoteRecord.favorites.revision===e.detail)return;
     if(remoteDirty){remoteConflict=true;remoteControls();remoteMessage('A remote assignment changed. Reload before saving.');}
     else refreshRemote();
   });
   const command=action=>request('/scan/cmd?action='+action);
-  async function stop() {
-    if(!owned) return;
-    await command('stop');owned=false;
-    if(!$('setup').hidden) fetchScanStatus();
+  async function work(fn){
+    busy=true;$('setup').inert=true;
+    try{await fn();}finally{busy=false;$('setup').inert=false;}
   }
-  function leave(){if(busy) cancel=true;closeCamera();}
-  window.addEventListener('pagehide',()=>{leave();if(owned)fetch('/scan/cmd?action=stop',{keepalive:true}).catch(()=>{});});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden && stream) leave();});
-  $('cancelWork').onclick=()=>{cancel=true;note('Pausing after the current frame…');};
-  const guard=()=>check(!cancel,'Paused. Measurements kept. Resume this side or reselect the folder.');
-  async function work(fn,pausable=false) {
-    busy=true;cancel=false;
-    const areas=[$('treeConfig'),$('acquire'),$('review'),$('labTabs').parentElement,$('deviceTools')];
-    for(const el of areas)el.inert=true;
-    $('cancelWork').hidden=!pausable;
-    try{await fn();}
-    finally {
-      try{await stop();}catch{note('Could not stop the LED test. Use Diagnostics → Stop when available.',true);owned=false;}
-      busy=false;for(const el of areas)el.inert=false;
-      $('cancelWork').hidden=true;refresh();if(!$('review').hidden)review();
-    }
-  }
-  function drawOverlay() {
-    const c=project.config,w=c.width||video.videoWidth||800,h=c.height||video.videoHeight||500;
-    canvas.width=w;canvas.height=h;const g=canvas.getContext('2d');
-    g.lineWidth=Math.max(1,w/800);g.strokeStyle='#adbcdf55';g.beginPath();g.moveTo(w/2,0);g.lineTo(w/2,h);g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
-    const margin=w*+$('crop').value/100;g.fillStyle='#07091499';g.fillRect(0,0,margin,h);g.fillRect(w-margin,0,margin,h);
-    let seen=false;
-    for(const d of project.views[side]) if(d&&!d.missing){seen=true;g.fillStyle=d.confidence<.5?'#ffad68':'#76ebc7';g.beginPath();g.arc(d.x,d.y,Math.max(2,w/410),0,2*Math.PI);g.fill();}
-    $('captureEmpty').hidden=!!stream||seen;
-  }
-  $('crop').oninput=drawOverlay;
-  names.forEach((name,i)=>{
-    const button=document.createElement('button');button.append(name,document.createElement('small'));$('sides').append(button);
-    button.onclick=()=>{if(!busy){side=i;refresh();}};
-  });
-  function refresh() {
-    const {views,ledCount:n,config:c}=project;
-    $('scanCount').value=n;$('scanCount').disabled=populated(project);
-    if(!$('treeConfig').hidden)configSummary();
-    $('retryIndex').max=$('ledIndex').max=n-1;
-    $('camFov').disabled=!!c.calibration;$('clearLens').hidden=!c.calibration;
-    setText('imageSize',(c.width?c.width+' × '+c.height:'No frames')+(c.calibration?' · Lens JSON':''));
-    let total=0;
-    views.forEach((v,i)=>{
-      const b=$('sides').children[i],done=v.filter(Boolean).length;total+=done;
-      b.lastChild.textContent=done+' / '+n;b.setAttribute('aria-pressed',i===side);
-    });
-    const v=views[side],done=v.filter(Boolean).length;
-    setText('scanStats',total+' / '+n*4+' frames');
-    setText('viewHint',names[side]+' · '+side*90+'° '+($('rotation').value==='1'?'clockwise':'counterclockwise'));
-    setText('confidence',v.filter(d=>d?.missing).length+' missing · '+v.filter(d=>d?.confidence<.5).length+' uncertain');
-    $('captureProgress').max=n;$('captureProgress').value=done;
-    setText('startSide',done===n?'Side complete':done?'Resume side':'Scan side');
-    $('startSide').disabled=offline||!stream||done===n;
-    $('retryLed').disabled=$('cameraTest').disabled=offline||!stream;
-    $('loadMap').disabled=$('applyMap').disabled=$('identifyLed').disabled=offline;
-    $('cameraToggle').disabled=!navigator.mediaDevices?.getUserMedia;
-    setText('cameraToggle',stream?'Close camera':'Enable camera');
-    setText('cameraHint',!navigator.mediaDevices?.getUserMedia?'Live capture needs camera access in a secure browser context. Photo import works here.':offline?'Camera preview only in file mode. Use photo import for recorded scans.':'Test checks visibility without recording. Scanning stops playback. Keep this tab visible.');
-    drawOverlay();
-  }
-
-  // Optional, user-selected local archive. Use a new subfolder for each session.
-  let archive=null;
-  $('archiveFrames').hidden=!window.showDirectoryPicker||offline;
-  click('archiveFrames',async()=>{
-    if(archive) archive=null;
-    else {
-      const dir=await window.showDirectoryPicker({mode:'readwrite'});
-      archive=await dir.getDirectoryHandle('tree-scan-'+Date.now(),{create:true});
-    }
-    setText('archiveFrames',archive?'Stop saving photos':'Choose photo folder');
-    note(archive?'New captures go to '+archive.name+'. Retrying replaces that photo.':'Photo archiving off.');
-  });
-  async function saveFrame(i) {
-    const folder=await archive.getDirectoryHandle(names[side].toLowerCase(),{create:true});
-    const handle=await folder.getFileHandle('led_'+String(i).padStart(4,'0')+'.png',{create:true});
-    const frame=await new Promise(resolve=>photo.toBlob(resolve,'image/png'));
-    check(frame,'Could not encode camera image.');
-    const file=await handle.createWritable();
-    try{await file.write(frame);await file.close();}catch(e){await file.abort().catch(()=>{});throw e;}
-  }
-  function closeCamera() {
-    stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;video.hidden=true;
-    if(!busy)refresh();
-  }
-  click('cameraToggle',async()=>{
-    if(stream){closeCamera();return;}
-    const camera=$('cameraChoice').value;
-    await work(async()=>{
-      try {
-        stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:+$('camRes').value},height:{ideal:Math.round(+$('camRes').value*9/16)},...(camera?{deviceId:{exact:camera}}:{facingMode:{ideal:'environment'}})}});
-        guard();video.srcObject=stream;video.hidden=false;await video.play();
-        const track=stream.getVideoTracks()[0];track.onended=()=>{leave();note('Camera stopped. Check access and enable it again.',true);};
-        const choice=$('cameraChoice');choice.length=1;
-        for(const d of await navigator.mediaDevices.enumerateDevices()) if(d.kind==='videoinput') choice.add(new Option(d.label||'Camera '+choice.length,d.deviceId));
-        choice.value=track.getSettings().deviceId||camera;
-        await wait(700);guard();
-        const caps=track.getCapabilities?.()||{},current=track.getSettings(),locked=[];
-        if($('lockCam').checked) for(const [key,value] of [['focus','focusDistance'],['exposure','exposureTime'],['whiteBalance','colorTemperature']]) {
-          const mode=key+'Mode';if(!caps[mode]?.includes('manual')||!finite(current[value]))continue;
-          try{await track.applyConstraints({advanced:[{[mode]:'manual',[value]:current[value]}]});if(track.getSettings()[mode]==='manual')locked.push(key);}catch{}
-        }
-        setText('lockInfo',(locked.length?'Locked: '+locked.join(', '):'Automatic camera settings')+' · Restart to change.');
-        note('Camera ready · '+video.videoWidth+' × '+video.videoHeight+'. Keep framing fixed.');
-      }catch(e){closeCamera();throw e;}
-    });
-  });
-  function dimensions(w,h) {
-    const c=project.config;
-    check(w>0&&h>0&&w<=16384&&h<=16384&&w*h<=32000000,'Unsupported image size.');
-    check(!c.width || (w===c.width && h===c.height) || !project.views.some(v=>v.some(Boolean)),'Frame size changed. Use the same resolution across all views.');
-    c.width=w;c.height=h;
-    if(photo.width!==w||photo.height!==h){photo.width=w;photo.height=h;}
-  }
-  function pixels(source) {
-    dimensions(source.videoWidth||source.width,source.videoHeight||source.height);
-    ctx.drawImage(source,0,0);return ctx.getImageData(0,0,photo.width,photo.height).data;
-  }
-  async function analyze(frame,background) {
-    const {width,height}=project.config;
-    return await compute('detect',{pixels:frame,background,width,height,threshold:number('threshold'),crop:number('crop')},[frame.buffer])||{missing:true};
-  }
-  function record(view,i,d) {
-    project.views[view][i]=d;invalidate();
-    note(`${names[view]} · LED ${i} / ${project.ledCount-1} · `+(d.missing?'not detected':`${Math.round(d.confidence*100)}% confidence · ${Math.round(d.x)}, ${Math.round(d.y)} px`));
-    if(i%5===0 || project.ledCount<50) refresh();
-  }
-  function complete() {
-    const next=project.views.findIndex(v=>v.includes(null));
-    note(next<0?'All four sides captured. Triangulate to review the map.':`Measurements retained. Next: ${names[next]} at ${next*90}° from front. Select that view before scanning.`);
-  }
-  async function importPhotos(files,folder) {
-    settings();const jobs=[],ids=new Set();
-    for(const file of files) {
-      if(!/\.(png|jpe?g|bmp|webp)$/i.test(file.name))continue;
-      const dir=file.webkitRelativePath?.split('/').at(-2);
-      const v=folder?names.findIndex(name=>name.toLowerCase()===dir?.toLowerCase()):side;
-      if(v<0)continue;
-      const match=file.name.match(/(\d+)\.[^.]+$/);
-      check(match,'Expected numbered files, such as led_0000.jpg.');
-      const i=+match[1],key=v+':'+i;
-      check(i<project.ledCount,'LED '+i+' exceeds the count. Set the count before import.');
-      check(!ids.has(key),'Duplicate LED '+i+' in '+names[v]);ids.add(key);jobs.push({file,v,i});
-    }
-    check(jobs.length,'No numbered images found. Select a side or the parent of front, right, back and left.');
-    const replace=jobs.some(({v,i})=>project.views[v][i]) && confirm('Replace existing detections for matching files? Cancel skips existing detections and imports only missing frames.');
-    closeCamera();jobs.sort((a,b)=>a.v-b.v||a.i-b.i);
-    await work(async()=>{
-      for(const {file,v,i} of jobs) {
-        guard();if(!replace&&project.views[v][i])continue;
-        const image=await createImageBitmap(file);
-        try{side=v;record(v,i,await analyze(pixels(image)));}finally{image.close();}
-      }
-      complete();
-    },true);
-  }
-  picker('loadFolder','folderFiles',files=>importPhotos(files,true));
-  picker('loadSide','sideFiles',files=>importPhotos(files,false));
-  click('clearSide',()=>{
-    if(!confirm('Clear all observations for '+names[side]+'?'))return;
-    project.views[side].fill(null);invalidate();if(!project.views.some(v=>v.some(Boolean)))project.config.width=project.config.height=0;
-    refresh();note('View cleared.');
-  });
-  async function freshFrame() {
-    await wait(number('settle'));guard();
-    for(let i=0;i<2;i++) {
-      if(video.requestVideoFrameCallback) await new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(Error('Camera frame timed out.')),3000);
-        video.requestVideoFrameCallback(()=>{clearTimeout(timer);resolve();});
-      });else await wait(80);
-      guard();
-    }
-    check(stream && video.readyState>=2,'No camera frame.');return pixels(video);
-  }
-  async function begin() {
-    guard();const state=await request('/scan/status');
-    check(state.state===0,'Stop the existing LED test in Diagnostics first.');
+  window.addEventListener('pagehide',()=>{if(owned)fetch('/scan/cmd?action=stop',{keepalive:true}).catch(()=>{});});
+  click('identifyLed',()=>work(async()=>{
+    const state=await request('/scan/status');
+    check(state.state===0,'Stop the current LED test or scan first.');
     check(state.total===project.ledCount,'LED count differs from the controller.');
-    guard();owned=true;await command('start');await command('pause');
-  }
-  async function verify(i) {
-    const state=await request('/scan/status');guard();
-    check(state.state===2&&state.current===i&&state.total===project.ledCount,'LED synchronization lost. Resume to retry this frame.');
-  }
-  async function illuminate(i){guard();await command('goto&index='+i);await verify(i);}
-  async function capture(mode) {
-    settings();const id=mode==='side'?0:number('retryIndex');check(stream,'Enable the camera first.');
-    await work(async()=>{
-      let background;
-      if($('subtract').checked) {
-        note('Capturing lights-off reference…');await begin();await stop();background=await freshFrame();
-      }
-      await begin();
-      for(let i=0;i<project.ledCount;i++) {
-        if(mode==='side'?project.views[side][i]:i!==id)continue;
-        await illuminate(i);const frame=await freshFrame();await verify(i);
-        const d=await analyze(frame,background);
-        if(mode==='test') {
-          note(d.missing?'No light detected. Check framing and brightness threshold.':`Test LED ${i} · ${Math.round(d.confidence*100)}% confidence · ${Math.round(d.x)}, ${Math.round(d.y)} px`,!!d.missing);return;
-        }
-        if(archive)await saveFrame(i);
-        record(side,i,d);
-      }
-      if(mode==='side') complete();else note(`Updated ${names[side]} LED ${id}. Triangulate again to update the map.`);
-    },true);
-  }
-  click('startSide',()=>capture('side'));click('cameraTest',()=>capture('test'));click('retryLed',()=>capture('retry'));
-  click('identifyLed',()=>work(async()=>{await begin();await illuminate(index);note('Identifying LED '+index+' for three seconds…');await wait(3000);note('LED test finished.');}));
-  click('revisit',()=>{page('acquire');$('fixedCapture').open=true;$('retryIndex').value=index;note('Position the tree for the selected view, then enable the camera and choose Rescan LED.');});
-  click('solve',async()=>{
-    check(!project.walk&&!project.burst,'Guided scans are reconstructed on the phone. Open Coordinates to review, or start a new fixed scan.');
-    const config=settings();check(project.views.filter(v=>v.some(d=>d&&!d.missing)).length>=2,'Capture or import at least two views of the same LEDs.');
-    if(project.raw.some(Boolean)&&(!project.quality.length||project.final.some((p,i)=>!same(p,project.raw[i])))&&!confirm('Recalculate all positions and replace the current map? Save a project first to keep it.'))return;
-    await work(async()=>{
-      const {raw,quality}=await compute('solve',{config,views:project.views});
-      check(raw.some(Boolean),'No usable intersections. Check IDs, calibration and view alignment.');
-      Object.assign(project,{raw,quality,final:raw.slice(),stale:false});
-      delete project.levelDegrees;delete project.finalPrepared;prepareFinal();dirty=true;history=[];future=[];
-      index=0;$('mapVersion').value='final';resetView();page('review');
-      note('Triangulated '+raw.filter(Boolean).length+' of '+raw.length+' LEDs. Review flagged positions before applying.');
-    });
-  });
-
+    owned=true;
+    try{
+      await command('start');await command('pause');await command('goto&index='+index);
+      note('Identifying LED '+index+' for three seconds…');await wait(3000);
+    }finally{await command('stop');owned=false;fetchScanStatus();}
+    note('LED test finished.');
+  }));
   // Maps are arrays of immutable triples. Undo stores only the changed positions.
   let measured=project.raw;
   // Fit the axis after repairing outliers. Keep uncorrected measurements in
@@ -2383,8 +2007,7 @@ function createScanner(preview) {
   function prepareFinal(){
     const {raw,quality,final}=project;
     measured=raw;
-    if(project.stale||!raw.some(Boolean))return;
-    const repaired=S.suggest({raw,quality,limit:+$('maxSpace').value||200});
+    const repaired=S.suggest({raw,quality,limit:project.options.maxSpace});
     const map={raw:repaired,final:raw.concat(final)};
     levelScan(map);
     measured=map.final.slice(0,raw.length);
@@ -2432,20 +2055,13 @@ function createScanner(preview) {
     for(const [k,axis] of ['X','Y','Z'].entries()) $('point'+axis).value=p?+p[k].toFixed(3):'';
     const gap=i=>p&&points[i]?S.distance(p,points[i]).toFixed(1)+' mm':'—';
     setText('ledMetrics',`${p?'':'Missing · '}Previous ${gap(index-1)} · Next ${gap(index+1)}`+(q?` · ${q.used} views used · ${q.error==null?'No fit':q.error.toFixed(2)+' px error'}`:''));
-    $('ledViews').replaceChildren();
-    project.views.forEach((v,i)=>{
-      const d=v[index],b=document.createElement('span'),t=document.createElement('small');
-      t.textContent=!d?'—':d.missing?'Miss':Math.round(d.confidence*100)+'%';
-      if(d&&!d.missing){b.title=`${d.x.toFixed(1)}, ${d.y.toFixed(1)} px`;t.append(document.createElement('br'),Math.round(d.x)+', '+Math.round(d.y));}
-      b.append(names[i],t);$('ledViews').append(b);
-    });
     $('acceptOne').disabled=same(suggestions[index],project.final[index]);
     $('restoreLed').disabled=same(measured[index],project.final[index]);
     drawMap();
   }
   function review() {
     const rawView=$('mapVersion').value==='raw';
-    const {final,quality}=project,raw=rawView?project.raw:measured,limit=+$('maxSpace').value||200;
+    const {final,quality}=project,raw=rawView?project.raw:measured,limit=project.options.maxSpace;
     suggestions=S.suggest({raw,quality,limit}).map((p,i)=>same(final[i],raw[i])?p:final[i]);
     const points=visibleMap();flags=points.map((p,i)=>{
       const q=quality[i];
@@ -2468,7 +2084,7 @@ function createScanner(preview) {
   $('ledIndex').onchange=()=>select(+$('ledIndex').value);
   click('ledPrev',()=>select(index-1));click('ledNext',()=>select(index+1));
   click('nextFlag',()=>{const i=flags.indexOf(true,index+1);select(i<0?flags.indexOf(true):i);});
-  $('mapVersion').onchange=review;$('maxSpace').onchange=review;$('strand').onchange=drawMap;
+  $('mapVersion').onchange=review;$('strand').onchange=drawMap;
   let yaw=.38,pitch=.16,zoom=1,pan=[0,0],dots=[],drag;
   function resetView(){yaw=.38;pitch=.16;zoom=1;pan=[0,0];}
   click('fitMap',()=>{resetView();drawMap();});
@@ -2478,7 +2094,7 @@ function createScanner(preview) {
     const g=map.getContext('2d');g.scale(ratio,ratio);dots=[];
     const pts=visibleMap(),lo=[Infinity,Infinity,Infinity],hi=lo.map(()=>-Infinity);
     for(const p of pts) if(p) for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
-    if(!finite(lo[0])){g.fillStyle='#b8b6d1';g.textAlign='center';g.font='14px system-ui';g.fillText('Open JSON, load a map or try Example map',w/2,h/2);return;}
+    if(!finite(lo[0])){g.fillStyle='#b8b6d1';g.textAlign='center';g.font='14px system-ui';g.fillText('No positions in this version',w/2,h/2);return;}
     const center=lo.map((x,i)=>(x+hi[i])/2),scale=.82*Math.min(w,h)*zoom/Math.max(1,...lo.map((x,i)=>hi[i]-x));
     const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch);
     g.beginPath();
@@ -2511,7 +2127,6 @@ function createScanner(preview) {
   };
   map.onwheel=e=>{e.preventDefault();zoom=Math.min(25,Math.max(.2,zoom*Math.exp(-e.deltaY*.001)));drawMap();};
   function output() {
-    check(!project.stale,'Recalculate the map after changing views or calibration.');
     const points=visibleMap();
     check(points.every(validPoint),'This map has missing LEDs. Choose a complete map before exporting, previewing or applying.');
     return {leds:points.map(([x,y,z],id)=>({id,x,y,z}))};
@@ -2536,33 +2151,24 @@ function createScanner(preview) {
     alert(`${version} coordinates applied to the tree. All ${after.coord_count} LED positions were verified.`);
   }));
   // Controller settings persist in NVS. Importing a project never writes the device.
-  const hardwareFields={brightness:'bootLevel',step:'remoteStep',fps:'bootFps',autoplay:'bootInterval',scanBrightness:'scanLevel',scanMs:'testStep'};
-  const sharedFields={spacing:'maxSpace',settle:'settle',rotation:'rotation'};
-  let controller=null,editedConfig=false;
-  $('treeConfig').addEventListener('input',()=>{editedConfig=true;});
+  const hardwareFields={ledCount:'scanCount',spacing:'maxSpace',brightness:'bootLevel',step:'remoteStep',fps:'bootFps',autoplay:'bootInterval',scanBrightness:'scanLevel',scanMs:'testStep'};
+  let controller=null;
   $('reloadController').disabled=offline;
-  function displayController(record,useShared) {
-    check(record?.settings?.version===1 && record.boot && record.maxLeds>=record.settings.ledCount,'Unsupported controller settings.');
+  function displayController(record) {
+    check([1,2].includes(record?.settings?.version) && record.boot && record.maxLeds>=record.settings.ledCount,'Unsupported controller settings.');
     controller=record;
     const values=record.settings;
     for(const [field,id] of Object.entries(hardwareFields)) $(id).value=values[field];
-    if(useShared) {
-      if(!populated(project)) {
-        customCount=false;project={...blank(values.ledCount),config:project.config};$('retryIndex').value=0;
-      }
-      if(+$('rotation').value!==values.rotation && project.views.some(v=>v.some(Boolean)))invalidate();
-      for(const [field,id] of Object.entries(sharedFields)) $(id).value=values[field];
-    }
+    $('scanCount').max=record.maxLeds;
     $('deviceDefaults').disabled=false;$('saveController').disabled=false;
-    setText('deviceInfo',`Saves strand length (1–${record.maxLeds}), scan settings and defaults to the ESP32. LED test step 0 = manual. Save project only downloads scan data.`);
-    refresh();
+    setText('deviceInfo',`Supports 1–${record.maxLeds} LEDs. Saving restarts the tree.`);
   }
   async function readController(manual=false) {
     $('reloadController').disabled=true;
     try {
       const record=await request('/settings');
-      displayController(record,manual||(!editedConfig&&!customCount&&!busy&&!populated(project)));
-      if(manual)note('Read controller settings.'+(populated(project)?' Existing map length preserved.':''));
+      displayController(record);
+      if(manual)note('Active settings loaded.');
     } catch(e) {
       $('saveController').disabled=true;$('deviceDefaults').disabled=true;
       setText('deviceInfo','Settings could not be read. Check the firmware version and try Read tree.');
@@ -2571,9 +2177,9 @@ function createScanner(preview) {
   click('reloadController',()=>readController(true));
   click('saveController',async()=>{
     const previous=controller;
-    check(previous && project.ledCount<=previous.maxLeds,`This controller supports 1–${previous?.maxLeds} LEDs. The offline project can be larger.`);
-    const values={version:1,ledCount:project.ledCount};
-    for(const [field,id] of Object.entries({...hardwareFields,...sharedFields})) values[field]=number(id);
+    // Preserve version-one fields on older controllers without exposing retired controls.
+    const values={...previous.settings};
+    for(const [field,id] of Object.entries(hardwareFields))values[field]=number(id);
     const matches=record=>Object.keys(values).every(key=>record?.settings?.[key]===values[key]);
     if(matches(previous)){note('These settings are already active.');return;}
     const changed=values.ledCount!==previous.settings.ledCount;
@@ -2593,7 +2199,7 @@ function createScanner(preview) {
         try{next=await request('/settings');}catch{continue;}
         if(next.boot===previous.boot)continue;
         check(matches(next),'Restarted with different settings. Choose Read tree to inspect.');
-        displayController(next,false);consoleView.mapChanged();await fetchStatus();
+        displayController(next);consoleView.mapChanged();await fetchStatus();
         note('Verified controller settings after restart · '+values.ledCount+' LEDs.');return;
       }
       note('Restart not verified. Rejoin the tree Wi-Fi and choose Read tree.',true);
@@ -2617,5 +2223,7 @@ function createScanner(preview) {
     }catch(e){delete button.dataset.switching;button.disabled=false;note(e.message,true);}
   });
   if(!offline)readController();
-  refresh();return {leave};
+  $('loadMap').disabled=$('applyMap').disabled=$('identifyLed').disabled=offline;
+  $('deviceTools').hidden=offline;$('saveScan').disabled=true;
+  return {showSettings(){if(!remoteDirty&&!remoteBusy)refreshRemote();}};
 }

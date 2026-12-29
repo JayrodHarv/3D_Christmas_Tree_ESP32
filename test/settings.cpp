@@ -7,9 +7,7 @@ int main() {
     assert(active.ledCount==550 && active.brightness==40 && active.scanMs==500);
     defaults.ledCount=MAX_TREE_LEDS;
     defaults.spacing=112.5;
-    defaults.rotation=-1;
     defaults.scanMs=0;
-    defaults.settle=310;
     defaults.fps=45;
     defaults.autoplay=25;
     defaults.brightness=80;
@@ -18,8 +16,13 @@ int main() {
     auto stored=defaults.encode();
     assert(active.decode(stored.c_str()));
     assert(active.encode()==stored && active.ledCount==MAX_TREE_LEDS && active.scanMs==0);
+    JsonDocument legacy;deserializeJson(legacy,stored);
+    assert(legacy["version"]==2 && legacy.size()==9);
+    legacy["version"]=1;legacy["rotation"]=-1;legacy["settle"]=310;
+    std::string old;serializeJson(legacy,old);
+    assert(active.decode(old.c_str()) && active.encode()==stored);
     for(auto bad:{"{}","{", "null"})assert(!active.decode(bad));
-    for(auto key:{"ledCount","brightness","fps","step","autoplay","spacing","rotation","settle","scanMs","scanBrightness","version"}) {
+    for(auto key:{"ledCount","brightness","fps","step","autoplay","spacing","scanMs","scanBrightness","version"}) {
         for(int test=0;test<4;test++) {
             JsonDocument doc;deserializeJson(doc,stored);
             if(test==0)doc.remove(key);
