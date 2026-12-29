@@ -68,7 +68,7 @@ if(process.argv[2]) {
   for(const points of [...maps,...[17,113,421].map((n,k)=>Array.from({length:n},(_,i)=>[
     Math.sin(i)*[100,4,3][k]+70,Math.cos(i*.3)*[3,9,20][k]-82,i/n*[1,300,24][k]]))]) {
     const normalized=A.normalize(points.map(([x,y,z])=>({x,y,z})));
-    for(const input of [cardinal,custom,tilted]) {
+    for(const input of [cardinal,custom,tilted,require('../animations/Violet Glint.json')]) {
       const movie=A.load(input);
       const native=execute(process.argv[2],['--motion'],{input:JSON.stringify({...movie,points,times}),encoding:'utf8'}).trim().split(/\s+/).map(Number);
       let i=0;

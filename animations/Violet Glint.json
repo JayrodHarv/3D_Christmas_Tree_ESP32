@@ -21,9 +21,9 @@
       "keyframes": [],
       "motion": {
         "seed": 614,
-        "period": 1.45,
+        "period": 2.1,
         "loop": "repeat",
-        "gap": 3.8,
+        "gap": 3.15,
         "trail": 0.22,
         "sweep": {
           "axes": "angle",
@@ -31,7 +31,8 @@
         },
         "drivers": [],
         "fresh": true,
-        "randomDelay": true
+        "randomDelay": true,
+        "randomSpeed": true
       }
     },
     {
@@ -53,9 +54,9 @@
       "keyframes": [],
       "motion": {
         "seed": 693,
-        "period": 1.9,
+        "period": 2.1,
         "loop": "repeat",
-        "gap": 4.6,
+        "gap": 4.4,
         "trail": 0.22,
         "sweep": {
           "axes": "angle",
@@ -63,7 +64,8 @@
         },
         "drivers": [],
         "fresh": true,
-        "randomDelay": true
+        "randomDelay": true,
+        "randomSpeed": true
       }
     },
     {
@@ -85,9 +87,9 @@
       "keyframes": [],
       "motion": {
         "seed": 772,
-        "period": 1.18,
+        "period": 2.1,
         "loop": "repeat",
-        "gap": 4.15,
+        "gap": 3.23,
         "trail": 0.22,
         "sweep": {
           "axes": "angle",
@@ -95,7 +97,8 @@
         },
         "drivers": [],
         "fresh": true,
-        "randomDelay": true
+        "randomDelay": true,
+        "randomSpeed": true
       }
     },
     {
@@ -117,9 +120,9 @@
       "keyframes": [],
       "motion": {
         "seed": 851,
-        "period": 2.12,
+        "period": 2.1,
         "loop": "repeat",
-        "gap": 5.1,
+        "gap": 5.12,
         "trail": 0.22,
         "sweep": {
           "axes": "angle",
@@ -127,7 +130,8 @@
         },
         "drivers": [],
         "fresh": true,
-        "randomDelay": true
+        "randomDelay": true,
+        "randomSpeed": true
       }
     }
   ]

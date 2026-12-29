@@ -18,7 +18,7 @@ with sync_playwright() as pw:
             if url.path=='/status':
                 return route.fulfill(json=dict(num_leds=550,coords_loaded=False,map_stored=False))
             if url.path=='/animations':
-                return route.fulfill(json=dict(names=list(saved),motionVersion=3,fullTree=True,maxBytes=131072))
+                return route.fulfill(json=dict(names=list(saved),motionVersion=4,fullTree=True,maxBytes=131072))
             if url.path=='/animation':
                 args=parse_qs(url.query); name=args['name'][0]
                 if req.method=='PUT':

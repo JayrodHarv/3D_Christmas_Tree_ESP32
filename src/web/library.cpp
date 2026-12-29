@@ -57,7 +57,7 @@ String version(File& file) {
 void listProjects(Request* req) {
     auto out = req->beginResponseStream("application/json");
     out->addHeader("Cache-Control", "no-store");
-    out->printf("{\"motionVersion\":3,\"fullTree\":true,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
+    out->printf("{\"motionVersion\":4,\"fullTree\":true,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
     bool comma=false;
     for(const auto& name:animation_names()) {
         if(comma) out->print(',');
