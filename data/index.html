@@ -135,7 +135,11 @@
         </div>
       </section>
       <section id="savedMovies">
-        <div class="line"><h2>Animations</h2><button id="refreshMovies" title="Refresh library" aria-label="Refresh library">Refresh</button></div>
+        <div class="line"><h2>Animations</h2>
+          <button type="button" id="uploadMovies" hidden>Upload JSON</button>
+          <button id="refreshMovies" title="Refresh library" aria-label="Refresh library">Refresh</button></div>
+        <input hidden type="file" multiple accept=".json,application/json" id="movieFiles">
+        <div id="uploadStatus" role="status"></div>
         <p id="movieMessage" role="status"></p>
         <div id="savedList"></div>
         <div id="emptyLibrary" hidden>
@@ -279,7 +283,7 @@
           <small id="ledMetrics"></small><div id="ledViews"></div>
           <div class="labRow"><button id="identifyLed">Identify on tree</button><button id="revisit">Rescan…</button></div>
           <small>Adjust strand spacing in Tree Config. Review suggested repairs before accepting. Only bounded gaps and outliers are interpolated. Manual edits are preserved.</small>
-          <div class="labRow"><button id="acceptOne">Accept LED</button><button id="acceptAll">Accept suggestions</button></div>
+          <div class="labRow"><button id="acceptOne">Accept LED</button><button id="acceptAll">Accept suggestions</button><button id="levelMap">Level tree</button></div>
         </section>
       </div>
       <div class="labBar labCard"><small>Export uses Final in physical LED order. Resolve all missing positions before applying.</small><div class="labRow"><button id="exportMap">Export JSON</button><button id="applyMap" class="labPrimary">Apply to tree</button></div></div>

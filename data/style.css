@@ -415,6 +415,9 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 #controls #savedMovies {grid-column:1/-1;padding-top:13px;display:flex;flex-direction:column;min-height:194px}
 #controls #refreshMovies {border:none;background:none;color:var(--muted);margin-right:-9px}
 #controls a {color:#c5baff}
+#controls #uploadMovies {background:var(--accent,#c5baff);color:#14132a}
+#uploadStatus:not(:empty) {padding:10px 0;white-space:pre-line;overflow-wrap:anywhere}
+#controls #uploadStatus.error {color:#ffadb6}
 #movieMessage:not(:empty) {padding:10px 0}
 #controls #movieMessage.error {color:#ffadb6}
 #savedList {

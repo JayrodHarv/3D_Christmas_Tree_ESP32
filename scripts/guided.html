@@ -31,6 +31,7 @@
 <script>
 /* BURST */
 /* BURSTMAP */
+/* LEVEL */
 const $=s=>document.querySelector(s),v=$('video'),c=$('#stage canvas'),g=c.getContext('2d',{willReadFrequently:true}),hint=$('#hint');
 const params=new URLSearchParams(location.hash.slice(1)),origin=params.get('from'),nonce=params.get('token');
 const linked=!!(opener&&nonce&&/^https?:\/\/[^/]+$/.test(origin));
@@ -74,7 +75,9 @@ function rebuild(){
   if(id!==revision)return;
   worker?.terminate();worker=null;solving=false;
   project.raw=data.raw;project.final=data.raw.slice();project.quality=data.quality;b.poses=data.poses;b.indices=data.indices;
-  $('#lastPass').textContent=lastPass+' '+(data.status||'');update();
+  delete project.levelDegrees;levelScan(project);
+  const level=project.levelDegrees?` · Leveled ${project.levelDegrees.toFixed(1)}°`:'';
+  $('#lastPass').textContent=lastPass+' '+(data.status||'')+level;update();
  }
  if(!solving)return done(empty());
  update();const args=[project.config,project.ledCount,b.views];

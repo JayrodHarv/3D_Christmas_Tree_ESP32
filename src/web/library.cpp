@@ -132,7 +132,7 @@ void register_library(AsyncWebServer& server) {
     if (!LittleFS.exists("/shows")) LittleFS.mkdir("/shows");
     if (LittleFS.exists(STAGE)) LittleFS.remove(STAGE);
     // Seed missing files only; on-tree edits and old projects stay intact.
-    for(const auto& project:stock::projects) {
+    for(const auto& project:stock::defaults) {
         String path=animation_path(project.name);
         if(LittleFS.exists(path)) continue;
         File f=LittleFS.open(STAGE,"w");

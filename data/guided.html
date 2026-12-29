@@ -371,6 +371,54 @@ function burstMap({width,height,distance,fov},count,views){
  return api;
 }
 if(typeof module!=='undefined')module.exports={burstMap};
+function levelScan(p) {
+  if(p.levelDegrees!=null) return;
+  // Estimate the trunk from equal-height slices. Give each slice equal weight
+  // even if one side of the tree was photographed more often than the other.
+  const points=p.raw.filter(Boolean);
+  if(points.length<48) return;
+  const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)];
+  let axis=[0,0,1];
+  // Shortest rotation from the fitted axis to +Z; no rescaling or reflection.
+  function rotate([x,y,z]) {
+    const [a,b,c]=axis,t=z+(a*x+b*y)/(1+c);
+    return [x-a*t,y-b*t,a*x+b*y+c*z];
+  }
+  for(let pass=0;pass<6;pass++) {
+    const rows=points.map(rotate).sort((a,b)=>a[2]-b[2]);
+    const low=rows[Math.floor(rows.length*.02)][2],high=rows[Math.floor(rows.length*.98)][2];
+    if(!(high>low)) return;
+    const bands=Array.from({length:10},()=>[]);
+    for(const row of rows) bands[Math.floor(9.5*(row[2]-low)/(high-low)+.25)]?.push(row);
+    const centers=bands.filter(b=>b.length>=4).map(b=>[0,1,2].map(k=>{
+      const values=b.map(q=>q[k]).sort((a,b)=>a-b),trim=Math.floor(b.length*.1);
+      return values.slice(trim,b.length-trim).reduce((s,v)=>s+v,0)/(b.length-2*trim);
+    }));
+    if(centers.length<6) return;
+    // Median of widely separated slopes limits the impact of obscured levels.
+    const slopes=[[],[]];
+    for(const u of centers) for(const v of centers) if(v[2]-u[2]>.35*(high-low)) {
+      for(let k=0;k<2;k++) slopes[k].push((v[k]-u[k])/(v[2]-u[2]));
+    }
+    if(slopes[0].length<3) return;
+    const [x,y]=slopes.map(median);
+    if(Math.hypot(x,y)<.01) break;
+    // Transform the residual direction back to the original coordinate frame.
+    const [a,b,c]=axis,t=1-(a*x+b*y)/(1+c),len=Math.hypot(x,y,1);
+    axis=[(x+a*t)/len,(y+b*t)/len,(c-a*x-b*y)/len];
+    if(axis[2]<.819) return; // ambiguous or not an upright tree (over 35 degrees)
+  }
+  const degrees=Math.acos(axis[2])*180/Math.PI;
+  if(!(degrees>=1)) return;
+  const rotated=points.map(rotate);
+  const origin=[0,1,2].map(k=>{
+    const values=rotated.map(q=>q[k]),lo=Math.min(...values);
+    return k===2?lo:(lo+Math.max(...values))/2;
+  });
+  const transform=q=>q && rotate(q).map((v,k)=>v-origin[k]);
+  p.raw=p.raw.map(transform);p.final=p.final.map(transform);p.levelDegrees=degrees;
+}
+
 const $=s=>document.querySelector(s),v=$('video'),c=$('#stage canvas'),g=c.getContext('2d',{willReadFrequently:true}),hint=$('#hint');
 const params=new URLSearchParams(location.hash.slice(1)),origin=params.get('from'),nonce=params.get('token');
 const linked=!!(opener&&nonce&&/^https?:\/\/[^/]+$/.test(origin));
@@ -414,7 +462,9 @@ function rebuild(){
   if(id!==revision)return;
   worker?.terminate();worker=null;solving=false;
   project.raw=data.raw;project.final=data.raw.slice();project.quality=data.quality;b.poses=data.poses;b.indices=data.indices;
-  $('#lastPass').textContent=lastPass+' '+(data.status||'');update();
+  delete project.levelDegrees;levelScan(project);
+  const level=project.levelDegrees?` · Leveled ${project.levelDegrees.toFixed(1)}°`:'';
+  $('#lastPass').textContent=lastPass+' '+(data.status||'')+level;update();
  }
  if(!solving)return done(empty());
  update();const args=[project.config,project.ledCount,b.views];

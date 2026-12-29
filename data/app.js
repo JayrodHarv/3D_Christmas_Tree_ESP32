@@ -820,6 +820,81 @@ function paintPlaying(name) {
   }
 }
 
+async function treeRequest(path,init={}) {
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+  try {
+    const res=await fetch(path,{...init,cache:'no-store',signal:controller.signal});
+    const text=await res.text();
+    if(!res.ok) throw Error(text.slice(0,140)||`Tree error ${res.status}`);
+    return {text,rev:res.headers.get('X-Revision')};
+  } finally {clearTimeout(timer);}
+}
+const animationEndpoint=name=>'/animation?name='+encodeURIComponent(name);
+async function saveAnimation(project,name,rev,catalog) {
+  if(project.tracks.some(tr=>tr.obj.shape==='ambient') && !catalog.fullTree) throw Error('Update the tree firmware for full-tree tracks, or save to computer.');
+  if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) throw Error('Update the tree firmware for random angles, or save to computer.');
+  if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) throw Error('Update the tree firmware for Motion playback, or save to computer.');
+  const text=Animator.serialize(project);
+  if(new Blob([text]).size>catalog.maxBytes) throw Error('Too large for tree.');
+  const path=animationEndpoint(name);
+  await treeRequest(path+'&rev='+encodeURIComponent(rev),{
+    method:'PUT',headers:{'Content-Type':'application/json'},body:text
+  });
+  const saved=await treeRequest(path);
+  if(!saved.rev || saved.text!==text) throw Error('Could not verify saved file. Refresh before retrying');
+  return saved;
+}
+
+// BEGIN scan leveling (also embedded by bundle_guided.py)
+function levelScan(p) {
+  if(p.levelDegrees!=null) return;
+  // Estimate the trunk from equal-height slices. Give each slice equal weight
+  // even if one side of the tree was photographed more often than the other.
+  const points=p.raw.filter(Boolean);
+  if(points.length<48) return;
+  const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)];
+  let axis=[0,0,1];
+  // Shortest rotation from the fitted axis to +Z; no rescaling or reflection.
+  function rotate([x,y,z]) {
+    const [a,b,c]=axis,t=z+(a*x+b*y)/(1+c);
+    return [x-a*t,y-b*t,a*x+b*y+c*z];
+  }
+  for(let pass=0;pass<6;pass++) {
+    const rows=points.map(rotate).sort((a,b)=>a[2]-b[2]);
+    const low=rows[Math.floor(rows.length*.02)][2],high=rows[Math.floor(rows.length*.98)][2];
+    if(!(high>low)) return;
+    const bands=Array.from({length:10},()=>[]);
+    for(const row of rows) bands[Math.floor(9.5*(row[2]-low)/(high-low)+.25)]?.push(row);
+    const centers=bands.filter(b=>b.length>=4).map(b=>[0,1,2].map(k=>{
+      const values=b.map(q=>q[k]).sort((a,b)=>a-b),trim=Math.floor(b.length*.1);
+      return values.slice(trim,b.length-trim).reduce((s,v)=>s+v,0)/(b.length-2*trim);
+    }));
+    if(centers.length<6) return;
+    // Median of widely separated slopes limits the impact of obscured levels.
+    const slopes=[[],[]];
+    for(const u of centers) for(const v of centers) if(v[2]-u[2]>.35*(high-low)) {
+      for(let k=0;k<2;k++) slopes[k].push((v[k]-u[k])/(v[2]-u[2]));
+    }
+    if(slopes[0].length<3) return;
+    const [x,y]=slopes.map(median);
+    if(Math.hypot(x,y)<.01) break;
+    // Transform the residual direction back to the original coordinate frame.
+    const [a,b,c]=axis,t=1-(a*x+b*y)/(1+c),len=Math.hypot(x,y,1);
+    axis=[(x+a*t)/len,(y+b*t)/len,(c-a*x-b*y)/len];
+    if(axis[2]<.819) return; // ambiguous or not an upright tree (over 35 degrees)
+  }
+  const degrees=Math.acos(axis[2])*180/Math.PI;
+  if(!(degrees>=1)) return;
+  const rotated=points.map(rotate);
+  const origin=[0,1,2].map(k=>{
+    const values=rotated.map(q=>q[k]),lo=Math.min(...values);
+    return k===2?lo:(lo+Math.max(...values))/2;
+  });
+  const transform=q=>q && rotate(q).map((v,k)=>v-origin[k]);
+  p.raw=p.raw.map(transform);p.final=p.final.map(transform);p.levelDegrees=degrees;
+}
+// END scan leveling
+
 function createPlaybackList() {
   const $=id=>document.getElementById(id),list=$('savedList');
   let generation=0;
@@ -827,21 +902,13 @@ function createPlaybackList() {
   const message=(text,error=false)=>{
     setText('movieMessage',text);$('movieMessage').classList.toggle('error',error);
   };
-  async function call(url,method='GET') {
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
-    try {
-      const response=await fetch(url,{method,cache:'no-store',signal:controller.signal});
-      const text=await response.text();
-      if(!response.ok) throw Error(text.slice(0,140)||`Tree error ${response.status}`);
-      return text;
-    } finally {clearTimeout(timeout);}
-  }
+
   async function play(name) {
     if(offline) return consoleView.choose(name);
-    const buttons=[$('pauseMovie'),...$('savedMovies').querySelectorAll('button')];
+    const buttons=[$('pauseMovie'),$('refreshMovies'),...list.querySelectorAll('button')];
     buttons.forEach(b=>b.disabled=true);message('Starting '+name+'…');
     try {
-      await call('/animation/play?name='+encodeURIComponent(name),'POST');
+      await treeRequest('/animation/play?name='+encodeURIComponent(name),{method:'POST'});
       consoleView.invalidate();
       const confirmed=await fetchStatus();
       if(confirmed?.animation!==name) throw Error('Playback not confirmed.');
@@ -853,7 +920,7 @@ function createPlaybackList() {
     const id=++generation;let names=offline?examples:[],hint='';
     if(!offline) {
       message('Loading tree animations…');
-      try {names=JSON.parse(await call('/animations')).names.sort();}
+      try {names=JSON.parse((await treeRequest('/animations')).text).names.sort();}
       catch {hint='Could not load animations. Try refreshing.';}
     }
     if(id!==generation) return;
@@ -871,6 +938,48 @@ function createPlaybackList() {
     $('emptyLibrary').hidden=!!list.children.length;
     message(hint);
   }
+  const upload=$('uploadMovies'),picker=$('movieFiles'),status=$('uploadStatus');
+  upload.hidden=offline;
+  upload.onclick=()=>picker.click();
+  picker.onchange=async()=>{
+    const files=Array.from(picker.files);
+    picker.value='';
+    if(offline||!files.length||picker.disabled) return;
+    picker.disabled=true;upload.disabled=true;
+    status.classList.remove('error');status.textContent='Checking tree library…';
+    const issues=[],saved=[];
+    try {
+      const catalog=JSON.parse((await treeRequest('/animations')).text);
+      if(!Array.isArray(catalog.names)) throw Error('Tree library not supported');
+      const names=new Set(catalog.names);
+      // The tree has one staging file. Finish and verify each write in order.
+      for(const [i,file] of files.entries()) {
+        status.textContent=`Uploading ${i+1} of ${files.length} · ${file.name}`;
+        try {
+          const data=JSON.parse(await file.text());
+          const project=Animator.load(data);
+          if(!project.tracks.length || project.tracks.length>32) throw Error('Expected 1–32 animation tracks');
+          const name=(data.name||file.name.replace(/\.json$/i,'')).replaceAll('&',' and ')
+            .replace(/[^a-zA-Z0-9 _-]/g,'_').trim().slice(0,32).trimEnd();
+          if(!name) throw Error('Missing animation name');
+          let rev='new';
+          if(names.has(name)) {
+            rev=(await treeRequest(animationEndpoint(name))).rev;
+            if(!rev) throw Error('Missing file revision');
+            if(!confirm(`Replace “${name}” on the tree with ${file.name}?`)) {
+              issues.push(file.name+': skipped');continue;
+            }
+          }
+          await saveAnimation({...project,name},name,rev,catalog);
+          names.add(name);saved.push(name);
+        } catch(err) {issues.push(file.name+': '+err.message);}
+      }
+      await refresh();
+      status.textContent=[`Uploaded ${saved.length} of ${files.length}`+(saved.length?' · '+saved.join(', '):''),...issues].join('\n');
+      status.classList.toggle('error',issues.length>0);
+    } catch(err) {status.textContent=err.message;status.classList.add('error');}
+    finally {picker.disabled=false;upload.disabled=false;}
+  };
   $('refreshMovies').onclick=refresh;
   return {refresh};
 }
@@ -1024,15 +1133,7 @@ function createEditor() {
     $('connection').textContent=catalog ? `${catalog.names.length} on tree · ${Math.floor(catalog.free/1024)} KiB free` : '';
     showOrigin();
   }
-  async function request(path,init={}) {
-    const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
-    try {
-      const res=await fetch(path,{...init,cache:'no-store',signal:controller.signal});
-      const text=await res.text();
-      if(!res.ok) throw Error(text.slice(0,140)||`Tree error ${res.status}`);
-      return {text,rev:res.headers.get('X-Revision')};
-    } finally {clearTimeout(timer);}
-  }
+  const request=treeRequest;
   async function sync() {
     if(hosted) {
       catalog=null;
@@ -1050,7 +1151,7 @@ function createEditor() {
     finally {busy=false;$('studio').inert=false;options();}
   }
   $('sync').onclick=()=>operation(async()=>{await sync();note('Library refreshed');});
-  const endpoint=name=>'/animation?name='+encodeURIComponent(name);
+  const endpoint=animationEndpoint;
   async function readEntry(kind,name) {
     if(kind==='example') return {text:Animator.serialize(example(name))};
     if(kind==='tree') {
@@ -1074,22 +1175,13 @@ function createEditor() {
   }
   function storeTree(copyName=null) {
     if(!catalog) {note('Refresh the library or save to your computer.',true);return;}
-    if(project.tracks.some(tr=>tr.obj.shape==='ambient') && !catalog.fullTree) return note('Update the tree firmware for full-tree tracks, or save to computer.',true);
-    if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) return note('Update the tree firmware for random angles, or save to computer.',true);
-    if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) return note('Update the tree firmware for Motion playback, or save to computer.',true);
+
     const updating=copyName===null && binding?.kind==='tree';
     const name=updating?binding.name:(copyName??project.name).trim();
     if(!/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {showCopy('tree',name);return;}
     operation(async()=>{
       const data=copyName===null?project:{...project,name};
-      const text=Animator.serialize(load(data));
-      const rev=updating?binding.rev:'new';
-      if(new Blob([text]).size>catalog.maxBytes) throw Error('Too large for tree. Save to computer instead.');
-      await request(endpoint(name)+'&rev='+encodeURIComponent(rev),{
-        method:'PUT',headers:{'Content-Type':'application/json'},body:text
-      });
-      const saved=await readEntry('tree',name);
-      if(saved.text!==text) throw Error('Could not verify saved file. Refresh before retrying');
+      const saved=await saveAnimation(load(data),name,updating?binding.rev:'new',catalog);
       if(copyName!==null) {project=data;undo.length=redo.length=0;}
       binding={kind:'tree',name,rev:saved.rev};filename=name+'.json';dirty=false;
       refresh();showOrigin();
@@ -1943,7 +2035,9 @@ function createScanner(preview) {
     check([c.width,c.height].every(x=>Number.isInteger(x)&&x>=0&&x<=16384)&&c.width*c.height<=32000000,'Unsupported image size.');
     if(c.calibration) c.calibration=lens(c.calibration);
     check([p.raw,p.final].every(v=>series(v)&&v.every(x=>x===null||validPoint(x))) && Array.isArray(p.quality)&&(!p.quality.length||series(p.quality)&&p.quality.every(q=>q&&(q.error===null||finite(q.error)))),'Invalid map data.');
-    check(Array.isArray(p.views)&&p.views.length===4&&p.views.every(v=>series(v)&&v.every(d=>d===null||d.missing===true||[d.x,d.y,d.confidence].every(finite)&&d.x>=0&&d.y>=0&&d.x<c.width&&d.y<c.height&&d.confidence>=0&&d.confidence<=1)),'Invalid view data.');return p;
+    check(Array.isArray(p.views)&&p.views.length===4&&p.views.every(v=>series(v)&&v.every(d=>d===null||d.missing===true||[d.x,d.y,d.confidence].every(finite)&&d.x>=0&&d.y>=0&&d.x<c.width&&d.y<c.height&&d.confidence>=0&&d.confidence<=1)),'Invalid view data.');
+    if(p.burst && !p.stale) levelScan(p);
+    return p;
   }
   function open(p) {
     if(!permit()) return;
@@ -2255,7 +2349,8 @@ function createScanner(preview) {
     await work(async()=>{
       const {raw,quality}=await compute('solve',{config,views:project.views});
       check(raw.some(Boolean),'No usable intersections. Check IDs, calibration and view alignment.');
-      Object.assign(project,{raw,quality,final:raw.slice(),stale:false});dirty=true;history=[];future=[];
+      Object.assign(project,{raw,quality,final:raw.slice(),stale:false});
+      delete project.levelDegrees;levelScan(project);dirty=true;history=[];future=[];
       index=0;$('mapVersion').value='final';resetView();page('review');
       note('Triangulated '+raw.filter(Boolean).length+' of '+raw.length+' LEDs. Review flagged positions before applying.');
     });
@@ -2276,6 +2371,13 @@ function createScanner(preview) {
   click('mapUndo',()=>{const e=history.pop();if(e){future.push(e);apply(e,1);note('Undone.');}});
   click('mapRedo',()=>{const e=future.pop();if(e){history.push(e);apply(e,2);note('Redone.');}});
   click('moveLed',()=>commit([[index,['X','Y','Z'].map(k=>number('point'+k))]]));
+  click('levelMap',()=>{
+    const map={raw:project.final,final:project.final};
+    levelScan(map);
+    if(!map.levelDegrees) return note('No clear tilt detected. Check that the map covers the full tree.');
+    commit(map.final.map((point,i)=>[i,point]));
+    note(`Leveled Final by ${map.levelDegrees.toFixed(1)}°. Undo to restore the previous coordinates.`);
+  });
   click('restoreLed',()=>commit([[index,project.raw[index]]]));
   click('interpolate',()=>{
     const a=project.final;let l=index-1,r=index+1;
