@@ -63,9 +63,9 @@ function decodeBurst(samples,count){
  return n&&n<=count?{id:n-1,confidence:gaps.length||parity?.45:1}:null;
 }
 function burstReceiver(count){
- let start=null,pilot=null,last=null,points=[],frames=[],dx=0,dy=0,peak=0,miss=0,mode=120;
+ let start=null,pilot=null,lastGreen=null,last=null,points=[],frames=[],dx=0,dy=0,peak=0,miss=0,mode=120;
  let signal,mask,queue,width,height;
- function reset(){start=pilot=last=null;points=[];frames=[];dx=dy=peak=miss=0}
+ function reset(){start=pilot=lastGreen=last=null;points=[];frames=[];dx=dy=peak=miss=0}
  // Isolate green cores, splitting connected halos at local peaks.
  function anchors(w,h){
   const list=[];
@@ -157,17 +157,30 @@ function burstReceiver(count){
    if(mask[i])green--;else data--;
    signal[i]=mask[i]=0;if(preview)preview[i]=0;suppressed++;
   }
-  const sync=green>=Math.min(18,count*2)&&green>data;
+  // Vote by spatial coverage, not area: a bright red reflection can easily
+  // outnumber the green cores in pixels but occupies few independent tiles.
+  // Reuse the flood-fill scratch buffer before anchors() needs it.
+  const cols=Math.ceil(w/24),cells=cols*Math.ceil(h/24);
+  queue.fill(0,0,cells);
+  for(let i=0;i<signal.length;i++)if(signal[i]){
+   const cell=Math.floor(i/w/24)*cols+Math.floor(i%w/24);
+   queue[cell]|=mask[i]?1:2;
+  }
+  let greenTiles=0,dataTiles=0;
+  for(let i=0;i<cells;i++){greenTiles+=queue[i]&1;dataTiles+=queue[i]>>1}
+  const sync=green>=Math.min(18,count*2)&&(greenTiles===dataTiles?green>data:greenTiles>dataTiles);
   const out={sync,green,data,suppressed,cut,period:mode,dx,dy,drift:peak,anchors:points.length,reference:points};
   if(sync){
    if(start!==null){if(t-start<1650)return out;Object.assign(out,finish(t-start));reset()}
-   pilot??=t;
+   pilot??=t;lastGreen=t;
    // Refresh the reference near the transition, not at the start of the flash.
    if(t-pilot>=55){const next=anchors(w,h);if(next.length)points=next}
    out.reference=points;return out;
   }
   if(start===null){
-   if(pilot===null||t-pilot<110||!points.length||data<Math.min(8,count)){pilot=null;points=[];return out}
+   // Keep the reference across a brief dark exposure, never a stale gap.
+   if(pilot!==null&&t-lastGreen<=120&&data<Math.min(8,count))return out;
+   if(pilot===null||t-lastGreen>120||t-pilot<110||!points.length){pilot=null;points=[];return out}
    start=t;pilot=null;
   }
   if(t-start>4650){reset();return {...out,error:'Missed green sync. Waiting for a fresh burst.'}}
