@@ -853,6 +853,7 @@ async function treeRequest(path,init={}) {
 }
 const animationEndpoint=name=>'/animation?name='+encodeURIComponent(name);
 async function saveAnimation(project,name,rev,catalog) {
+  if(project.tracks.length>32||project.tracks.some(tr=>tr.keyframes.length>64))throw Error('Tree limit: 32 layers and 64 keys per layer. Export JSON to keep your edits.');
   if(project.tracks.some(tr=>tr.motion?.randomSpeed) && !(catalog.motionVersion>=4)) throw Error('Update firmware for random sweep speeds.');
   if(project.tracks.some(tr=>tr.motion?.randomDelay) && !(catalog.motionVersion>=3)) throw Error('Update firmware for random timing.');
   if(project.tracks.some(tr=>tr.obj.shape==='ambient') && !catalog.fullTree) throw Error('Update the tree firmware for full-tree tracks, or save to computer.');
@@ -1019,6 +1020,71 @@ function animationTitle(value) {
     .filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
 }
 
+// Recipes expand into ordinary, independently editable tracks. No new file format.
+const effectRecipes=[
+  ['Snowfall','Soft flakes drift down','#badeff',6],['Fireflies','Lights wander and pulse','#e7ff74',5],
+  ['Bubbles','Rising spheres grow','#65ebff',4],['Embers','Warm sparks float up','#ff7238',6],
+  ['Glint','Random planes with trails','#ad70ff',4],['Comets','Streaks across the canopy','#54ffe2',3],
+  ['Orbit','Lights circle the trunk','#ffc269',2],['Vortex','Spin from base to tip','#ea74ff',3],
+  ['Ripple','An expanding wave of light','#69baff',1],['Beacon','Rotating sheets of light','#ff617e',2],
+  ['Shimmer','Flickering points of color','#ffdf8c',1],['Color Tide','Bands travel around the tree','#78eaff',1]
+];
+const effectPalettes={Winter:['#eefaff','#81dfff','#6688ff'],Embers:['#ff370b','#ff9120','#ffcd64'],
+  Candy:['#ff243b','#fff2e3','#24c580'],Aurora:['#37ffab','#13bffd','#9545ff'],
+  Violet:['#792fff','#ca69ff','#ecceff'],Sunset:['#ffbf51','#ff5876','#7421b8']};
+function buildEffect(name,{seed,count,speed,color,palette}){
+  const colors=effectPalettes[palette]||[color];
+  const tracks=[];
+  const driver=(target,mode,lo,hi,seconds)=>({target,mode,lo,hi,trigger:'loop',...(seconds?{seconds:seconds/speed}:{})});
+  for(let i=0;i<count;i++){
+    const f=i/count,angle=2*Math.PI*f;
+    const rgb=colors[i%colors.length].slice(1).match(/../g).map(v=>parseInt(v,16));
+    const obj={shape:'sphere',obj_id:count===1?name:`${name} ${i+1}`,color:{mode:'rgb',rgb},pos:[0,0,1],params:{radius:.15,falloff:.12}};
+    const m={seed:(seed+7919*i)&0x7fffffff,period:4,loop:'repeat',gap:0,trail:0,drivers:[],fresh:true};
+    const add=(...a)=>m.drivers.push(driver(...a));
+    const tr={obj,keyframes:[],motion:m};
+    if(name==='Shimmer'||name==='Color Tide'){
+      obj.shape='ambient';obj.color.rgb=[255,255,255];tr.palette=name==='Color Tide'&&colors.length===1?[color,'#000000']:colors;
+      obj.params=name==='Shimmer'?{sparkle:.75*speed}:{azimuth:2,rate:.22*speed};
+      add('opacity','sine',.35,1,3.5);
+    }else if(name==='Glint'||name==='Comets'){
+      const glint=name==='Glint';
+      if(glint){obj.shape='plane';obj.params={thickness:.09};}
+      Object.assign(m,{period:2.1,gap:1.2+f*2,trail:glint ? .22:.68,randomSpeed:true,randomDelay:true,
+        sweep:{axes:glint?'angle':'x',direction:'random'}});
+      if(!glint){add('z','range',.12,.87);add('y','range',.26,.74);}
+    }else if(name==='Orbit'||name==='Vortex'){
+      const spiral=name==='Vortex';m.period=spiral?6:4;m.fresh=false;
+      // Close the path exactly, without a pause for the tail at the seam.
+      for(let j=0;j<=16;j++){
+        const u=j/16,a=angle+u*Math.PI*(spiral?4:2),r=spiral ? .48-.39*u:.31;
+        const pos=[r*Math.cos(a),r*Math.sin(a),spiral?2*u:.87];
+        tr.keyframes.push({time:u*m.period/speed,state:{pos,params:obj.params,color:obj.color}});
+      }
+    }else if(name==='Beacon'){
+      obj.shape='plane';obj.params={thickness:.07,pitch_deg:90};m.fresh=false;
+      add('yaw_deg','ramp',180*f-180,180*f+180);
+    }else if(name==='Ripple'){
+      m.period=2.6;m.fresh=false;add('radius','ramp',.01,1.4);add('opacity','ramp',1,0);
+    }else{
+      const drift=name==='Fireflies';m.period=3.2+f*2;
+      add('x','noise',.18,.82,1.2+f);add('y','noise',.18,.82,1.7+f);
+      if(drift){add('z','noise',.08,.92,2.1);add('opacity','sine',.03,1,1.1+2*f);}
+      else{
+        m.randomDelay=true;m.gap=1.3;m.randomSpeed=true;
+        m.sweep={axes:'z',direction:name==='Snowfall'?'reverse':'forward'};
+        if(name==='Bubbles')add('radius','ramp',.04,.25);
+        else add('radius','range',.06,.14);
+        if(name==='Embers')add('opacity','ramp',1,.05);
+      }
+    }
+    if(colors.length>1&&m.fresh&&obj.shape!=='ambient')m.drivers.push({target:'color',mode:'palette',values:colors,trigger:'loop'});
+    for(const k of ['period','gap','trail'])m[k]/=speed;
+    tracks.push(tr);
+  }
+  return Animator.load({name,duration:12,tracks});
+}
+
 function createEditor() {
   const $=id=>document.getElementById(id);
   const {at,clamp,normalize,load,state,ranges}=Animator;
@@ -1067,7 +1133,7 @@ function createEditor() {
   $('redo').onclick=()=>historyStep(redo,undo);
   function replace(next,name='',target=null) {
     if(dirty && !confirm('Discard unsaved changes and switch animations?')) return;
-    pause();pass=0;motionTab(!!next.tracks[0]?.motion);project=next;selected=next.tracks.length?0:-1;t=0;zoom=1;filename=name;
+    pause();pass=0;setSolo(false);motionTab(false);project=next;selected=next.tracks.length?0:-1;t=0;zoom=1;filename=name;
     binding=target;dirty=false;undo.length=redo.length=0;refresh();showOrigin();options();
   }
   $('fresh').onclick=()=>replace(blank());
@@ -1233,17 +1299,133 @@ function createEditor() {
     if($('destination').value==='tree') storeTree(name);else saveComputer(name);
   };
   $('title').onchange=e=>change(()=>{project.name=animationTitle(e.target.value)||'New Animation';filename='';});
-  for(const name of backgrounds) $('background').add(new Option(name,name));
-  $('background').onchange=e=>{
-    const name=e.target.value;if(!name)return;
-    e.target.value='';
+  // Audition a draft against the actual LED map; only Insert touches history.
+  const gallery=$('effectDialog'),mini=$('recipeTree').getContext('2d');
+  let recipe,draft,seed,miniPoints,previewFrame,previewStart;
+  for(const name of Object.keys(effectPalettes))$('recipePalette').add(new Option(name,name));
+  const recipes=[...effectRecipes,...backgrounds.map(name=>[name,'Full-tree preset'])];
+  for(const item of recipes){
+    const b=document.createElement('button'),caption=document.createElement('small');
+    b.textContent=item[0];caption.textContent=item[1];b.append(caption);
+    b.style.setProperty('--tint',item[2]||'#9985ff');$('recipeList').append(b);
+    b.onclick=()=>selectRecipe(item);
+  }
+  function selectRecipe(item){
+    recipe=item;seed=randomSeed();
+    [...$('recipeList').children].forEach((b,i)=>b.setAttribute('aria-pressed',recipes[i]===item));
+    const [name,,color,count]=item;
+    $('recipeName').textContent=name;
+    $('recipeColor').value=color||'#ffffff';$('recipePalette').value=name==='Color Tide'?'Aurora':'';
+    $('recipeSpeed').value=1;$('recipeCount').value=count||1;
+    $('recipePalette').parentElement.hidden=$('recipeSpeed').parentElement.hidden=!color;
+    $('countRow').hidden=!(count>1);$('reroll').hidden=!color||['Beacon','Orbit','Vortex','Ripple','Shimmer','Color Tide'].includes(name);
+    $('placement').value=!color||['Shimmer','Color Tide'].includes(name)?'below':'mix';
+    updateDraft();
+  }
+  function updateDraft(){
+    const count=+$('recipeCount').value,speed=+$('recipeSpeed').value,palette=$('recipePalette').value;
+    $('speedValue').textContent=speed+'×';$('countValue').textContent=count;
+    $('recipeColor').hidden=!!palette;
+    draft=recipe[2]?buildEffect(recipe[0],{count,speed,seed,palette,color:$('recipeColor').value}):example(recipe[0]);
+    const total=project.tracks.length+draft.tracks.length;
+    const size=new Blob([Animator.serialize({...project,tracks:project.tracks.concat(draft.tracks)})]).size;
+    $('insertEffect').disabled=total>32;
+    $('recipeInfo').textContent=total>32?'Over the tree’s 32-layer limit. Reduce count or remove layers.':
+      size>(catalog?.maxBytes||131072)?'Over the tree file limit. Reduce count or export to computer.':
+      `Adds ${draft.tracks.length} editable layer${draft.tracks.length===1?'':'s'} · ${total}/32 used`;
+  }
+  for(const id of ['recipeCount','recipeSpeed','recipePalette','recipeColor'])$(id).oninput=updateDraft;
+  $('reroll').onclick=()=>{seed=randomSeed();updateDraft();};
+  $('effects').onclick=()=>{
+    pause();gallery.showModal();selectRecipe(recipe||recipes[0]);
+    $('recipeList').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
+    miniPoints=points.filter((_,i)=>i%Math.ceil(points.length/600)===0);
+    previewStart=performance.now();let previous=-100;
+    function preview(now){
+      if(!gallery.open)return;
+      previewFrame=requestAnimationFrame(preview);if(now-previous<60)return;previous=now;
+      const sec=(now-previewStart)/1000,colors=Animator.frame(draft,sec%draft.duration,miniPoints,null,sec);
+      mini.clearRect(0,0,360,310);
+      miniPoints.forEach(([x,y,z],i)=>{
+        const px=180+136*(x*Math.cos(sec*.25)-y*Math.sin(sec*.25)),py=292-136*z;
+        const rgb=colors[i].map(Math.round).join(',');
+        mini.fillStyle=Math.max(...colors[i])<4?'#252c40':`rgb(${rgb})`;
+        mini.fillRect(px-2,py-2,4,4);mini.fillStyle=`rgba(${rgb},.17)`;mini.fillRect(px-5,py-5,10,10);
+      });
+    }
+    previewFrame=requestAnimationFrame(preview);
+  };
+  gallery.onclose=()=>cancelAnimationFrame(previewFrame);
+  $('closeEffects').onclick=()=>gallery.close();
+  const depths=()=>project.tracks.flatMap(tr=>tr.keyframes.map(k=>k.state.layer));
+  $('insertEffect').onclick=()=>{
+    const place=$('placement').value,levels=depths();
+    const depth=place==='above'?Math.max(0,...levels)+1:place==='below'?Math.min(0,...levels)-1:track()?at(track(),t).layer:0;
+    gallery.close();
     change(()=>{
-      const layer=Math.min(0,...project.tracks.flatMap(tr=>tr.keyframes.map(k=>k.state.layer)))-1;
-      for(const tr of example(name).tracks) {
-        for(const k of tr.keyframes) k.state.layer=layer;
+      const first=project.tracks.length;
+      if(!first)project.duration=draft.duration;
+      for(const tr of copy(draft.tracks)){
+        const base=tr.obj.obj_id;let n=2;
+        while(project.tracks.some(o=>o.obj.obj_id===tr.obj.obj_id))tr.obj.obj_id=base+' '+n++;
+        for(const k of tr.keyframes)k.state.layer=clamp(depth,-99,99);
         append(tr);
       }
+      selected=first;t=pass=0;motionTab(false);setSolo(false);
     });
+    note('Added '+recipe[0]+'. Edit each layer under Appearance or Motion.');
+    $('play').click();
+  };
+  let solo=false;
+  function setSolo(value){solo=value;$('solo').setAttribute('aria-pressed',String(value));}
+  $('solo').onclick=()=>{setSolo(!solo);draw();};
+  function setDepth(tr,depth){
+    if(!tr.keyframes.length)tr.keyframes.push({time:0,state:state(tr.obj.shape)});
+    for(const k of tr.keyframes)k.state.layer=clamp(depth,-99,99);
+  }
+  for(const [id,step] of [['raise',1],['lower',-1]])$(id).onclick=()=>change(()=>setDepth(track(),at(track(),t).layer+step));
+  $('glow').oninput=draw;
+  $('focusView').onclick=()=>{
+    const expanded=$('stage').classList.toggle('expanded');
+    $('focusView').textContent=expanded?'Exit':'⛶';
+    $('focusView').setAttribute('aria-label',expanded?'Exit expanded preview':'Expand preview');
+  };
+  for(const [name,list] of Object.entries(effectPalettes)){
+    const b=document.createElement('button');b.type='button';b.textContent=name;
+    b.style.borderBottom='3px solid '+list[0];b.title='Apply '+name+' palette';
+    b.onclick=()=>change(()=>{track().palette=list.slice();});$('swatches').append(b);
+  }
+  function editPose(){
+    if($('autoKey').checked||!track().keyframes.length)return ensureKey();
+    const keys=track().keyframes;
+    return (keys.findLast(k=>k.time<=t+.0001)||keys[0]).state;
+  }
+  $('autoKey').onchange=inspect;
+  // Bake easing into portable keys so older controllers need no new evaluator.
+  $('easeKeys').onchange=e=>{
+    const mode=e.target.value;e.target.value='';if(!mode)return;
+    const keys=track().keyframes,left=current(),right=keys[keys.indexOf(left)+1];
+    if(!left||!right)return;
+    if(keys.length+7>64||right.time-left.time<.01)return note('Easing needs 7 free keys and a gap of at least 0.01 s.',true);
+    const extra=[];
+    for(let i=1;i<8;i++){
+      const u=i/8,f=mode==='in'?u*u:mode==='out'?1-(1-u)**2:mode==='both'?u*u*(3-2*u):1-Math.abs(Math.cos(u*Math.PI*2.5))*(1-u);
+      const dt=right.time-left.time;
+      extra.push({time:left.time+dt*u,state:copy(at(track(),left.time+dt*f))});
+    }
+    change(()=>{keys.push(...extra);sortKeys();});note('Added 7 editable keys. Undo to try a different curve.');
+  };
+  $('closeLoop').onclick=()=>{
+    const tr=track(),end=tr.motion?.period??project.duration;
+    const existing=tr.keyframes.find(k=>Math.abs(k.time-end)<.0001);
+    if(existing&&!confirm('Replace the end key with the start pose?'))return;
+    if(!existing&&tr.keyframes.length>=64)return note('This layer already has 64 keys.',true);
+    change(()=>{
+      const pose=copy(at(tr,0));
+      if(existing)existing.state=pose;else tr.keyframes.push({time:end,state:pose});
+      sortKeys();t=0;pass=0;
+    });
+    note('Matched the base poses. Independent motion rules still run.');
   };
   $('duration').onchange=e=>{
     const d=e.target.valueAsNumber;
@@ -1277,7 +1459,7 @@ function createEditor() {
   $('objectName').onchange=e=>change(()=>track().obj.obj_id=e.target.value);
   ['Red','Green','Blue','White','Orange','Rainbow'].forEach((label,i)=>$('channel').add(new Option(`${i+1} · ${label}`,'channel'+(i+1))));
   for(const id of ['visible','layer','mode','rgb','channel']) $(id).onchange=e=>change(()=>{
-    const s=ensureKey(),v=e.target.value;
+    const s=editPose(),v=e.target.value;
     if(id==='visible') s.visible=e.target.checked;
     else if(id==='layer') s.layer=clamp(Math.round(+v),-99,99);
     else if(id==='rgb') s.color.rgb=v.slice(1).match(/../g).map(h=>parseInt(h,16));
@@ -1298,7 +1480,7 @@ function createEditor() {
           if(!Number.isFinite(input.valueAsNumber)) return;
           if(!active) {checkpoint();active=true;}
           const v=clamp(input.valueAsNumber,lo,hi);
-          ensureKey()[group][key]=v;
+          editPose()[group][key]=v;
           (input===number?slider:number).value=v;
           lanes();draw();
         };
@@ -1306,7 +1488,24 @@ function createEditor() {
           if(active){active=false;showOrigin();}inspect();
         };
       }
-      fields.push({slider,number,group,key});
+      const target=group==='pos'?'xyz'[key]:key;
+      const fx=document.createElement('button');fx.textContent='ƒ';fx.className='quickRule';
+      fx.setAttribute('aria-label','Animate '+label);fx.hidden=shape==='ambient';
+      fx.onclick=()=>{
+        const tr=track();
+        if(!tr.motion?.drivers.some(d=>d.target===target)){
+          if(tr.motion?.drivers.length>=12)return note('This layer already has 12 dynamic rules.',true);
+          const v=at(tr,t)[group][key],span=Math.max(Math.abs(v)*.4,(hi-lo)*.04);
+          const range=group==='pos'?[.2,.8]:[Math.max(lo,v-span),Math.min(hi,v+span)];
+          change(()=>{
+            const m=copy(tr.motion||{seed:randomSeed(),period:clamp(project.duration,.05,3600),gap:0,trail:0,loop:'repeat',drivers:[]});
+            m.drivers.unshift({target,mode:'sine',trigger:'loop',seconds:2,lo:range[0],hi:range[1]});tr.motion=m;
+          });
+        }
+        motionTab(true);motionInspector();inspect();
+        $('motionFields').querySelector(`[data-property="${target}"]`)?.scrollIntoView({block:'center'});
+      };
+      row.append(fx);fields.push({slider,number,group,key,target,fx});
     }
     $('position').previousElementSibling.hidden=shape==='ambient';
     if(shape!=='ambient') ['X','Y','Z'].forEach((label,i)=>field('pos'+label,[0,i===2?0:-2,i===2?3:2,label],'pos',i));
@@ -1330,6 +1529,7 @@ function createEditor() {
     const m=tr.motion,shape=tr.obj.shape,limits=Animator.limits(shape);
     const parent=$('motionFields');
     $('motionTab').textContent=m?'Motion •':'Motion';$('motionNote').hidden=!m;
+    $('motionNote').textContent=m?'Motion controls '+(m.drivers.map(d=>d.target).concat(m.sweep?['movement']:[]).join(', ')||'timing')+'. Edit those under Motion.':'';
     if(displayedTrack===tr && displayedRule===m) return;
     displayedTrack=tr;displayedRule=m;parent.replaceChildren();
     function el(root,tag,text='',cls='') {
@@ -1372,7 +1572,7 @@ function createEditor() {
     select(timing,'Loop',{repeat:'Repeat',pingpong:'Ping-pong',once:'Once'},m.loop,v=>modify(n=>n.loop=v));
     number(timing,'Length (s)',m.period,.05,3600,v=>modify(n=>n.period=v));
     select(timing,'Start',{fixed:'On time',random:'Random within gap'},m.randomDelay?'random':'fixed',v=>modify(n=>n.randomDelay=v==='random'));
-    if(shape==='plane')select(timing,'Speed',{fixed:'Fixed',random:'Random per pass · 1–2.5×'},m.randomSpeed?'random':'fixed',v=>modify(n=>n.randomSpeed=v==='random'));
+    select(timing,'Speed',{fixed:'Fixed',random:'Random per pass · 1–2.5×'},m.randomSpeed?'random':'fixed',v=>modify(n=>n.randomSpeed=v==='random'));
     number(timing,'Gap (s)',m.gap,0,3600,v=>modify(n=>n.gap=v));
     el(timing,'small',`One pass: ${+(m.period+m.trail+m.gap).toFixed(3)} s · independent of the timeline loop.`);
     if(tr.keyframes.some(k=>k.time>m.period)) el(timing,'small','Some keys lie beyond this object’s length.','motionHint');
@@ -1403,7 +1603,7 @@ function createEditor() {
     });
     el(drivers,'small','Rules override base keys. X, Y and Z use 0–1 from the lowest to highest mapped LED on each axis.');
     m.drivers.forEach((d,i)=>{
-      const box=card(names[d.target]),color=d.target==='color';
+      const box=card(names[d.target]),color=d.target==='color';box.dataset.property=d.target;
       const update=(key,v)=>modify(n=>n.drivers[i][key]=v);
       const modes=color?{hsv:'Random HSV',palette:'Random palette'}:{range:'Random range',choice:'Random choice',ramp:'Linear ramp',sine:'Oscillate',noise:'Smooth noise'};
       select(box,'Source',modes,d.mode,v=>modify(n=>n.drivers[i]=driver(d.target,v)));
@@ -1454,13 +1654,18 @@ function createEditor() {
   function inspect() {
     const tr=track(),shape=tr?.obj.shape;
     $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;
+    for(const id of ['solo','raise','lower','closeLoop'])$(id).disabled=!tr;
+    if(!tr)setSolo(false);
     $('props').hidden=!tr;$('empty').hidden=!!tr;$('key').disabled=!tr;
     $('prevKey').disabled=Animator.adjacent(tr,t,-1,project.duration)===undefined;
     $('nextKey').disabled=Animator.adjacent(tr,t,1,project.duration)===undefined;
+    $('easeKeys').disabled=!current()||current()===tr?.keyframes.at(-1);
+    $('movePose').disabled=!tr||shape==='ambient'||!!tr.motion?.sweep||!!tr.motion?.drivers.some(d=>['x','y','z'].includes(d.target));
+    if($('movePose').disabled)$('movePose').setAttribute('aria-pressed','false');
     $('delKey').disabled=!current();$('objectType').textContent=shape||'Objects';
     if(!tr) { $('auto').textContent='';$('time').value=+t.toFixed(3);return; }
     if(shape!==builtShape) buildFields(shape);
-    $('bandColors').hidden=shape!=='ambient';
+    $('swatches').hidden=$('bandColors').hidden=shape!=='ambient';
     if(document.activeElement!==$('paletteInput')) $('paletteInput').value=(tr.palette||[]).join(' ');
     const s=at(tr,t);
     $('objectName').value=tr.obj.obj_id;$('visible').checked=s.visible;$('layer').value=s.layer;
@@ -1468,8 +1673,12 @@ function createEditor() {
     if(!$('channel').value) $('channel').value='channel1';
     $('rgb').hidden=s.color.mode!=='rgb';$('channel').hidden=!$('rgb').hidden;
     $('rgb').value='#'+s.color.rgb.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
-    for(const {slider,number,group,key} of fields) slider.value=number.value=+s[group][key].toFixed(4);
-    $('auto').textContent=motionOpen?'Motion applies to the entire object.':current()?'Editing key at '+t.toFixed(3)+' s':'Editing here creates a keyframe.';
+    for(const {slider,number,group,key,target,fx} of fields){
+      slider.value=number.value=+s[group][key].toFixed(4);
+      const driven=tr.motion?.drivers.some(d=>d.target===target);
+      fx.setAttribute('aria-pressed',String(!!driven));fx.title=driven?'Edit dynamic rule':'Animate with a pulse';
+    }
+    $('auto').textContent=motionOpen?'Motion applies to the entire object.':current()?'Editing key at '+t.toFixed(3)+' s':$('autoKey').checked?'Editing here creates a keyframe.':'Auto key off · editing previous key';
   }
 
   // Keep pointer capture on the scroll container while moving keys across rows.
@@ -1488,8 +1697,9 @@ function createEditor() {
     const box=$('objects');
     // Reuse rows so selecting an object never resets scroll or keyboard focus.
     while(box.children.length>project.tracks.length) box.lastChild.remove();
-    $('objectCount').textContent=project.tracks.length;
-    $('selection').textContent=track() ? 'Selected: '+(track().obj.obj_id || track().obj.shape) : 'No selection';
+    $('objectCount').textContent=project.tracks.length+'/32';
+    $('duplicate').disabled=$('add').disabled=project.tracks.length>=32;
+    $('selection').textContent=track() ? (solo?'Solo: ':'Selected: ')+(track().obj.obj_id || track().obj.shape) : 'No selection';
     $('selection').title=$('selection').textContent;
     project.tracks.forEach((tr,i)=>{
       let b=box.children[i];
@@ -1498,6 +1708,14 @@ function createEditor() {
         b.innerHTML='<i></i><span><b></b><small></small></span>';
         b.onclick=()=>choose(i);box.append(b);
       }
+      b.draggable=true;
+      b.ondragstart=e=>{e.stopPropagation();e.dataTransfer.setData('application/x-layer',String(i));};
+      b.ondragover=e=>{if(e.dataTransfer.types.includes('application/x-layer'))e.preventDefault();};
+      b.ondrop=e=>{
+        const from=e.dataTransfer.getData('application/x-layer');if(!from)return;
+        e.preventDefault();e.stopPropagation();if(!project.tracks[from]||+from===i)return;
+        change(()=>{const [moved]=project.tracks.splice(+from,1);project.tracks.splice(i,0,moved);selected=i;});
+      };
       b.setAttribute('aria-pressed',String(i===selected));
       b.title=tr.obj.obj_id;b.querySelector('b').textContent=tr.obj.obj_id||tr.obj.shape;
     });
@@ -1523,6 +1741,16 @@ function createEditor() {
       }
       label.append(document.createElement('i'),tr.obj.obj_id);label.title=tr.obj.obj_id;
       label.onclick=()=>{pause();selected=n-1;refresh();};
+      const strip=document.createElement('div');strip.className='keyStrip';
+      const rgb=at(tr,0).color.rgb;strip.style.background=`rgb(${rgb.join(',')})`;
+      const m=tr.motion;
+      if(m){
+        const span=m.period+m.trail+m.gap;
+        strip.style.width=m.loop==='once'?Math.min(100,100*span/project.duration)+'%':'100%';
+        strip.style.maskImage=`repeating-linear-gradient(90deg,#000 0 ${100*(m.period+m.trail)/span}%,transparent 0 100%)`;
+        strip.style.maskSize=100*span/project.duration+'% 100%';
+      }
+      rail.append(strip);
       tr.keyframes.forEach((k,i)=>{
         if(k.time>project.duration) return;
         const diamond=document.createElement('button');diamond.className='diamond';diamond.textContent='◆';
@@ -1545,7 +1773,7 @@ function createEditor() {
     [...$('objects').children].forEach((b,i)=>{
       const tr=project.tracks[i],s=resolved(tr);
       b.firstChild.style.background=`rgb(${Animator.rgb(s.color,t/project.duration).join(',')})`;
-      const info=tr.obj.shape+' · Layer '+s.layer+(s.visible?'':' · Hidden');
+      const info=tr.obj.shape+' · Depth '+s.layer+(s.visible?'':at(tr,t).visible?' · Rest':' · Hidden');
       const caption=b.querySelector('small');if(caption.textContent!==info) caption.textContent=info;
     });
     rows.querySelectorAll('i').forEach((dot,i)=>{
@@ -1559,6 +1787,14 @@ function createEditor() {
   function seek(x) {
     const rect=drag.rect;
     t=clamp(Math.round((x-rect.left)/rect.width*project.duration*1000)/1000,0,project.duration);
+    if($('snapKeys').checked){
+      let best=8*project.duration/rect.width,target=Math.round(t*10)/10;
+      for(const tr of project.tracks)for(const k of tr.keyframes){
+        const distance=Math.abs(k.time-t);
+        if(k!==drag.key&&distance<best&&k.time<=project.duration){target=k.time;best=distance;}
+      }
+      t=clamp(target,0,project.duration);
+    }
   }
   scroller.onpointerdown=e=>{
     const rail=e.target.closest('.rail');if(!rail || e.button!==0) return;
@@ -1639,7 +1875,8 @@ function createEditor() {
   };
   $('studio').addEventListener('focusin',e=>{if(e.target.matches('input,select') && !['speed','wire','grid'].includes(e.target.id)) pause();});
   document.addEventListener('keydown',e=>{
-    if($('studio').hidden || busy || $('copyDialog').open) return;
+    if($('studio').hidden || busy || $('copyDialog').open || gallery.open) return;
+    if(e.key==='Escape'&&$('stage').classList.contains('expanded'))$('focusView').click();
     if(e.key==='Escape') menu.hidden=true;
     if(e.key==='Enter' && e.target.matches('input')) {e.target.blur();return;}
     const mod=e.ctrlKey||e.metaKey, key=e.key.toLowerCase();
@@ -1687,6 +1924,7 @@ function createEditor() {
     if(!nearest) return;
     const q=nearest[4],matches=[];
     project.tracks.forEach((tr,i)=>{
+      if(solo&&selected!==i)return;
       const s=resolved(tr);
       if(s.visible && Animator.exposure(tr,absoluteTime(),points,s)(...q)>0)
         matches.push({i,layer:s.layer});
@@ -1697,7 +1935,14 @@ function createEditor() {
     const n=key===lastPick ? (matches.findIndex(m=>m.i===selected)+1)%matches.length : 0;
     lastPick=key;choose(matches[n].i);
   }
+  const moving=()=>$('movePose').getAttribute('aria-pressed')==='true';
+  $('movePose').onclick=()=>{
+    pause();$('movePose').setAttribute('aria-pressed',String(!moving()));draw();
+    note(moving()?'Drag anywhere to move this layer. Switch views to change depth.':'Drag to rotate the view.');
+  };
+  canvas.onpointercancel=()=>{pointer=null;};
   canvas.onpointerup=e=>{
+    if(pointer?.pose){refresh();pointer=null;return;}
     if(pointer?.id===e.pointerId && !pointer.pan && pointer.distance<5) {
       const rect=canvas.getBoundingClientRect();pick(e.clientX-rect.left,e.clientY-rect.top);
     }
@@ -1711,7 +1956,14 @@ function createEditor() {
     const x=e.clientX-pointer.x,y=e.clientY-pointer.y;
     pointer.distance+=Math.hypot(x,y);
     if(pointer.distance<5) return;
-    if(pointer.pan){dx+=x;dy+=y;} else {markView(null);yaw+=x*.01;pitch=clamp(pitch+y*.01,-PI/2,PI/2);}
+    if(moving()&&!pointer.pan){
+      if(!pointer.pose){checkpoint();pointer.pose=editPose();showOrigin();lanes();}
+      const unit=Math.min(canvas.clientWidth,canvas.clientHeight)*.405*scale;
+      const p=pointer.pose.pos;
+      p[0]=clamp(p[0]+(x*cos(yaw)-y*sin(pitch)*sin(yaw))/unit,-2,2);
+      p[1]=clamp(p[1]+(-x*sin(yaw)-y*sin(pitch)*cos(yaw))/unit,-2,2);
+      p[2]=clamp(p[2]-y*cos(pitch)/unit,0,3);inspect();
+    }else if(pointer.pan){dx+=x;dy+=y;} else {markView(null);yaw+=x*.01;pitch=clamp(pitch+y*.01,-PI/2,PI/2);}
     pointer.x=e.clientX;pointer.y=e.clientY;draw();
   };
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoomView(e.deltaY<0?1.1:1/1.1);},{passive:false});
@@ -1763,14 +2015,20 @@ function createEditor() {
     if($('grid').checked) for(const [label,q] of [['X',[1,0,0]],['Y',[0,1,0]],['Z',[0,0,2]]]) {
       line([[0,0,0],q],'#454d63');const [x,y]=projectPoint(q);ctx.fillText(label,x+4,y-4);
     }
-    const colors=Animator.frame(project,t,points,null,absoluteTime());
+    const colors=Animator.frame(solo&&track()?{...project,tracks:[track()]}:project,t,points,null,absoluteTime());
     const dots=hits=points.map((q,i)=>[...projectPoint(q),colors[i],q]).sort((a,b)=>b[2]-a[2]);
     function dot(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.fill();}
-    const size=clamp(s*.019,2,6);
+    const glow=+$('glow').value,size=clamp(s*.019,2,6);
     for(const [x,y,,rgb] of dots) {
       if(Math.max(...rgb)<5.1) {dot(x,y,size*.58,'#68738d');continue;}
       const c=rgb.map(Math.round).join(',');
-      dot(x,y,size*2.7,`rgba(${c},.09)`);dot(x,y,size*1.6,`rgba(${c},.2)`);dot(x,y,size,`rgb(${c})`);
+      if(glow){dot(x,y,size*2.7,`rgba(${c},${.09*glow})`);dot(x,y,size*1.6,`rgba(${c},${.2*glow})`);}dot(x,y,size,`rgb(${c})`);
+    }
+    if(track()&&moving()){
+      const path=track().keyframes.map(k=>k.state.pos);
+      if(path.length>1)line(path,'#86ead4aa');
+      for(const p of path){const [x,y]=projectPoint(p);dot(x,y,3,'#9af8dd');}
+      const [x,y]=projectPoint(resolved(track()).pos);dot(x,y,6,'#fff');dot(x,y,4,'#327863');
     }
     if(track() && $('wire').checked) {
       const pose=resolved(track());
@@ -1779,7 +2037,7 @@ function createEditor() {
   }
   function refresh() {
     showOrigin();
-    $('empty').textContent='Add a preset or an object, then move the playhead and edit a property to create a keyframe.';
+    $('empty').textContent='Choose + Add effect for a ready-made animation, or add a shape to animate by hand.';
     $('title').value=project.name;$('duration').value=project.duration;$('time').max=project.duration;
     $('ledInfo').textContent=points.length+' LEDs · '+source;
     $('defaultLED').hidden=points===defaultPoints;

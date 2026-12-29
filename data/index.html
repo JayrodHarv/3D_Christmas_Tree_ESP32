@@ -27,16 +27,17 @@
     <div class="tools project">
       <span id="origin"></span>
       <input id="title" aria-label="Animation name">
-      <label>Preset <select id="background"><option value="">Add below</option></select></label>
+      <button id="effects" class="primary">＋ Add effect</button>
       <label>Duration <input id="duration" type="number" min="0" step="0.5"> s</label>
       <div class="group"><button id="undo" aria-label="Undo (Ctrl+Z)" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6"/></svg></button><button id="redo" aria-label="Redo (Ctrl+Y)" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6m6-6H10a6 6 0 0 0-6 6"/></svg></button></div>
-      <button id="save" title="Download a JSON copy to this computer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save to computer</button>
+      <button id="save" title="Download a JSON copy to this computer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Export JSON</button>
       <input hidden id="projectFile" type="file" accept=".json">
     </div>
     <div class="workspace">
       <section id="outliner">
-        <div class="tools"><strong>Objects</strong><small id="objectCount"></small></div>
+        <div class="tools"><strong>Layers</strong><small id="objectCount"></small></div>
         <div id="objects"></div>
+        <div class="tools layerActions"><button id="solo" aria-pressed="false" title="Preview only the selected layer">Solo</button><button id="raise" title="Bring forward">Forward</button><button id="lower" title="Send backward">Back</button></div>
       </section>
       <section id="stage">
         <div class="tools"><span id="selection"></span><small id="ledInfo"></small><button id="deviceMap" hidden>Tree LEDs</button><button id="importLED">Import LEDs</button>
@@ -45,19 +46,19 @@
         <canvas title="Click lights to select · Drag to rotate · Shift or right-drag to pan · Scroll to zoom" id="view" aria-label="Rotatable LED tree"></canvas>
         <div class="tools"><div class="group" aria-label="Camera views">
             <button id="resetView" title="Reset camera" aria-pressed="true">3D</button><button id="frontView">Front</button><button id="sideView">Side</button><button id="topView">Top</button>
-          </div><span class="spacer"></span><label><input id="grid" type="checkbox" checked> Grid</label>
-          <label><input id="wire" type="checkbox" checked> Wireframe</label>
-          <button id="smaller" aria-label="Zoom out">−</button><button id="larger" aria-label="Zoom in">+</button></div>
+          </div><span class="spacer"></span><button id="movePose" aria-pressed="false" title="Drag on the tree to place the selected layer at this time">Move</button><label><input id="grid" type="checkbox"> Grid</label>
+          <label><input id="wire" type="checkbox"> Outline</label>
+          <label>Glow <input type="range" id="glow" min="0" max="2" value="1" step="0.1"></label><button id="focusView" title="Expand preview" aria-label="Expand preview">⛶</button><button id="smaller" aria-label="Zoom out">−</button><button id="larger" aria-label="Zoom in">+</button></div>
       </section>
       <aside>
-        <div class="tools"><strong>Inspector</strong><span id="objectType"></span>
-          <select id="add" aria-label="Add object"><option value="">＋ Add object</option><option value="ambient">Full tree</option><option value="sphere">Sphere</option><option value="plane">Plane</option><option value="cone">Cone</option><option value="spiral">Spiral</option></select></div>
+        <div class="tools"><strong>Properties</strong><span id="objectType"></span>
+          <select id="add" aria-label="Add object"><option value="">＋ Shape</option><option value="ambient">Full tree</option><option value="sphere">Sphere</option><option value="plane">Plane</option><option value="cone">Cone</option><option value="spiral">Spiral</option></select></div>
         <p id="empty">Add an object to start. Move the playhead and edit a property to create another keyframe.</p>
         <div id="props">
           <div class="tools"><input id="objectName" aria-label="Track name"><button id="duplicate" aria-label="Duplicate track" title="Duplicate track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></svg></button><button id="remove" aria-label="Delete track" title="Delete track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7m4-7v7"/></svg></button></div>
-          <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Layer <input id="layer" type="number" min="-99" max="99"></label></div>
+          <div class="tools"><label><input id="visible" type="checkbox"> Visible</label><label title="Same layer blends; higher layers cover lower ones">Depth <input id="layer" type="number" min="-99" max="99"></label></div>
 
-          <div class="inspectorTabs"><button id="baseTab" aria-pressed="true">Keyframes</button><button id="motionTab" aria-pressed="false">Motion</button></div>
+          <div class="inspectorTabs"><button id="baseTab" aria-pressed="true">Appearance</button><button id="motionTab" aria-pressed="false">Motion</button></div>
           <div id="motionPanel" hidden>
             <div id="motionLive"></div>
             <div id="motionFields"></div>
@@ -68,7 +69,7 @@
             <input id="rgb" type="color" aria-label="RGB color"><select id="channel" aria-label="Channel"></select></div>
           <strong>Position</strong><div id="position"></div>
           <strong>Shape</strong><div id="params"></div>
-          <label hidden id="bandColors">Palette · up to 8 hex colors<input type="text" id="paletteInput" placeholder="#ff0000 #00ff00 #0000ff"></label>
+          <div id="swatches" class="tools"></div><label hidden id="bandColors">Palette · up to 8 hex colors<input type="text" id="paletteInput" placeholder="#ff0000 #00ff00 #0000ff"></label>
           </div>
         </div>
       </aside>
@@ -78,7 +79,7 @@
         <div class="group"><button id="start" aria-label="Return to start" title="Return to start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7z"/></svg></button><button id="prevKey" aria-label="Previous keyframe ([)" title="Previous keyframe ([)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14M14 5l6 7-6 7-6-7z"/></svg></button><button id="play" class="primary" title="Play or pause (Space)">▶ Play</button><button id="nextKey" aria-label="Next keyframe (])" title="Next keyframe (])"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v14M10 5l6 7-6 7-6-7z"/></svg></button></div>
         <select id="speed" aria-label="Playback speed" title="Preview speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
         <label><input type="number" step="0.01" min="0" id="time" aria-label="Time in seconds"> s</label>
-        <button id="key">◆ Add key</button><button id="delKey">Delete key</button>
+        <label title="Off edits the preceding key, without creating another"><input type="checkbox" id="autoKey" checked> Auto key</label><button id="key">◆ Add key</button><button id="delKey">Delete key</button><select id="easeKeys" aria-label="Ease to next key" title="Add intermediate keys from the current key to the next"><option value="">Ease to next…</option><option value="in">Ease in</option><option value="out">Ease out</option><option value="both">Smooth</option><option value="bounce">Bounce</option></select><button id="closeLoop" title="Copy the starting pose to the last frame of this layer">Match ends</button><label><input type="checkbox" id="snapKeys"> Snap</label>
         <label id="passLabel" hidden title="Preview another pass of the timeline"><span>Pass</span><input type="number" id="motionPass" min="1" max="999999" step="1" value="1"></label>
         <small id="auto" class="spacer"></small><div class="group">
         <button id="out" aria-label="Zoom timeline out">−</button><button id="fit">Fit</button><button id="in" aria-label="Zoom timeline in">+</button></div>
@@ -86,6 +87,22 @@
       <div id="scroll"><div id="lanes"></div></div>
     </section>
     <div class="tools"><small id="status" role="status"></small><small>Space: play · [ ]: jump keys · Shift + scroll: zoom · Drop JSON to open</small></div>
+    <dialog id="effectDialog" aria-labelledby="effectTitle">
+      <div class="tools"><h2 id="effectTitle">Add an effect</h2><span class="spacer"></span><button id="closeEffects" aria-label="Close effects">✕</button></div>
+      <div class="recipeLayout">
+        <div id="recipeList"></div>
+        <div class="recipeOptions">
+          <canvas id="recipeTree" width="360" height="310" aria-label="Animated effect preview"></canvas>
+          <div class="tools"><h3 id="recipeName"></h3><span class="spacer"></span><button id="reroll">Shuffle</button></div>
+          <label>Colors<select id="recipePalette"><option value="">Single color</option></select><input type="color" id="recipeColor" aria-label="Effect color"></label>
+          <label>Speed<input id="recipeSpeed" type="range" min="0.25" max="3" step="0.25" value="1"><output id="speedValue"></output></label>
+          <label id="countRow">Count<input id="recipeCount" type="range" min="1" max="10" value="4"><output id="countValue"></output></label>
+          <label>Placement<select id="placement"><option value="mix">Mix with scene</option><option value="above">In front</option><option value="below">Behind</option></select></label>
+          <small id="recipeInfo" role="status"></small>
+          <button class="primary" id="insertEffect">Add to animation</button>
+        </div>
+      </div>
+    </dialog>
     <dialog id="copyDialog">
       <form method="dialog">
         <h3>Save a new copy</h3>

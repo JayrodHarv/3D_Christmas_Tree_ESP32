@@ -181,10 +181,12 @@ python scripts/coordinate_corrector.py \
 
 Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/Candy Cane Swirl.json`. Press **Space** to preview it. The original `python scripts/tree_animator.py` editor remains available.
 
-1. Choose **New**, **Import JSON**, or a saved project in **Library**. You can also drop a project or LED map on the editor. **Import LEDs** changes the preview map only.
-2. **Add object** creates a sphere, plane, cone or spiral. Select it in **Objects** or click a lit LED. Click the same LED again to cycle through overlapping objects, highest layer first. The checkmark, viewport label and highlighted timeline row identify the selection. Drag to orbit, right-drag to pan and scroll to zoom.
-3. Click the timeline and change a property to create a key automatically. **Add key** captures the pose without changing it. Drag diamonds to retime them; dropping onto another key replaces it. Shift-scroll zooms; **Fit** resets zoom. Use **[** and **]** to jump between keys.
-4. Choose RGB or one of six channels. Colors add within a layer; higher layers cover lower ones according to brightness. Use Ctrl+Z / Ctrl+Y for undo / redo.
+1. Choose **New → + Add effect**. Select an effect to preview it on your LED map. Adjust the available colors, speed, count and placement, then choose **Add to animation**. Try Snowfall with Winter colors over a Color Tide background. The seven classic presets are also in the gallery.
+2. Effects expand into ordinary editable layers. Use **Solo** to preview a layer by itself. Drag rows to organize the list; **Forward** and **Back** change visual depth. Equal depths add light. Higher depths cover lower ones. **+ Shape** adds an individual shape instead.
+3. **Appearance** edits base poses. Click **ƒ** beside a property to add a pulse or edit its existing rule. **Motion** lets you switch the rule to a random range, smooth noise or ramp. Motion overrides its driven properties.
+4. **Move** lets you drag the selected shape in the camera plane. Change camera views to adjust depth. Layers whose positions are already driven by motion cannot be dragged. The path connects base key positions. Glow, Solo and the expanded view affect only your preview.
+5. Click the timeline to seek. **Auto key** creates a key when you edit; turn it off to edit the preceding key instead. **Snap** aligns drags to nearby keys or tenths of a second. **Ease to next** inserts seven intermediate keys; undo before trying a different curve. **Match ends** copies the first pose to the end; independent motion can still vary. Space plays or pauses, [ and ] jump between keys.
+6. **Export JSON** saves to your computer. **Save to tree** requires the controller and a supported firmware version. Keep projects within 32 layers and 64 keys per layer; use fewer layers and trails if playback slows. Drag and drop an animation or map to reopen it. Imported maps only change the preview.
 
 #### Motion: build a random plane scan
 
