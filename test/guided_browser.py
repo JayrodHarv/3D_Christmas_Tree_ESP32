@@ -15,7 +15,8 @@ with sync_playwright() as pw:
         if path=='/scan/cmd':state['state']=0
         if path.startswith('/scan/'):return r.fulfill(json=state)
         r.fulfill(status=404,body='')
-    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:d.accept());home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=focus3'
+    alerts=[]
+    ctx.route('**/*',route);home=ctx.new_page();home.on('pageerror',lambda e:print('ERR',e));home.on('dialog',lambda d:(alerts.append(d.message) if d.type=='alert' else None,d.accept()));home.goto('http://tree.local/#setup');home.evaluate('NUM_LEDS=550');home.click('#page-acquire');home.evaluate('document.querySelector("#optUrl").parentElement.parentElement.open=true');assert home.input_value('#optUrl')=='https://jayrodharv.github.io/tree-scanner/guided.html?v=final4'
     with home.expect_popup() as pop:home.click('#optStart')
     s=pop.value;s.wait_for_selector('#capture')
     import json
@@ -29,4 +30,47 @@ with sync_playwright() as pw:
     assert s.evaluate('deadline>Date.now()')
     s.evaluate('deadline=Date.now()-1');s.wait_for_selector('#expired');assert s.is_disabled('#capture')
     s.click('#stop');s.wait_for_function('received');assert s.is_visible('#return') and 'Received' in s.inner_text('#hint');home.wait_for_function('!document.getElementById("review").hidden');home.wait_for_timeout(250);assert state['state']==0
+    # A tilted map with an isolated outlier: Raw must survive leveling and repair.
+    import math
+    rows=[]
+    for i in range(480):
+        z=i//24*100;a=i*math.pi/12;radius=550-z*.24
+        x=radius*math.cos(a)
+        rows.append(dict(id=i,x=.96*x+.28*z+90,y=radius*math.sin(a),z=.96*z-.28*x))
+    rows[251]['y']=3000
+    home.set_input_files('#scanFile',dict(name='map.json',mimeType='application/json',buffer=json.dumps(rows).encode()))
+    home.wait_for_function('document.querySelector("#qualityStats").textContent.includes("480 / 480")')
+    def download(button):
+        with home.expect_download() as dl:home.click(button)
+        return json.loads(dl.value.path().read_text())
+    assert home.input_value('#mapVersion')=='final'
+    final=download('#exportMap')['leds']
+    assert abs(final[0]['x']-550)<30 and abs(final[251]['y'])<500
+    home.select_option('#mapVersion','raw')
+    assert download('#exportMap')['leds']==rows
+    home.select_option('#mapVersion','final')
+    assert download('#exportMap')['leds']==final
+    saved=download('#saveScan');saved['final'][251]=[101,102,103]
+    home.set_input_files('#scanFile',dict(name='edited.json',mimeType='application/json',buffer=json.dumps(saved).encode()))
+    home.wait_for_timeout(150)
+    assert download('#exportMap')['leds'][251]==dict(id=251,x=101,y=102,z=103)
+    # A completed HTTP upload alone is not proof the controller installed it.
+    installed={}
+    def upload(route):
+        payload=route.request.post_data_buffer.split(b'\r\n\r\n',1)[1].split(b'\r\n--',1)[0]
+        installed.update(json.loads(payload));route.fulfill(body='OK')
+    home.route('**/upload',upload)
+    home.route('**/status',lambda route:route.fulfill(json=state if '/scan/' in route.request.url else dict(num_leds=480,coords_loaded=bool(installed),coord_count=480)))
+    home.route('**/animation/coordinates',lambda route:route.fulfill(json=dict(leds=rows)))
+    home.click('#applyMap');home.wait_for_function('document.querySelector("#labStatus").textContent.includes("Verification failed")')
+    assert not alerts
+    installed.clear()
+    home.route('**/animation/coordinates',lambda route:route.fulfill(json=installed))
+    home.click('#applyMap');home.wait_for_function('document.querySelector("#labStatus").textContent.includes("Verified")')
+    assert len(alerts)==1 and '480' in alerts[0] and 'Final' in alerts[0]
+    home.select_option('#mapVersion','raw');installed.clear()
+    home.evaluate('document.querySelector("#labStatus").textContent=""');home.click('#applyMap')
+    home.wait_for_function('document.querySelector("#labStatus").textContent.includes("Verified")')
+    assert installed['leds']==rows and 'Raw' in alerts[-1]
+    print('Automatic repair, leveling, Raw export, saved edits and verified upload alert passed')
     print('File camera, hosted burst launcher, map handoff and stop passed');b.close()

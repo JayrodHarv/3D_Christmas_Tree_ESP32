@@ -278,17 +278,17 @@
           <small>Drag to rotate. Tap a light to edit it.</small>
           <div class="labRow"><button id="loadMap">Load from tree</button><button id="previewMap">Preview in Animator</button></div>
           <details><summary>View options</summary>
-          <div class="labRow"><select id="mapVersion" aria-label="Coordinate version"><option value="final">Final</option><option value="raw">Raw</option><option value="suggested">Suggested</option></select><label><input id="strand" type="checkbox"> Strand</label><button id="fitMap">Reset view</button></div>
+          <div class="labRow"><label><input id="strand" type="checkbox"> Strand</label><button id="fitMap">Reset view</button></div>
           <div class="labRow legend"><span>Measured</span><span>Review</span><span>Changed</span><span>Selected</span></div>
           <button id="sampleMap">Example map</button></details>
         </section>
         <section class="labCard">
-          <h2>Review &amp; apply</h2>
+          <div class="line"><h2>Review &amp; apply</h2><select id="mapVersion" aria-label="Coordinate version"><option value="final">Final</option><option value="raw">Raw</option></select></div>
           <p id="mapGuide"></p>
-          <div class="labRow"><button id="acceptAll">Accept suggestions</button><button id="levelMap">Level tree</button></div>
           <div class="labRow"><button id="mapUndo">Undo</button><button id="mapRedo">Redo</button></div>
           <div class="labRow"><button id="exportMap">Export JSON</button><button id="applyMap" class="labPrimary">Apply to tree</button></div>
           <details id="inspectLed"><summary>Edit individual LEDs</summary>
+          <div class="labRow"><button id="acceptAll">Accept suggestions</button><button id="levelMap">Level tree</button></div>
           <div class="labRow"><button id="ledPrev" aria-label="Previous LED">←</button><input type="number" aria-label="LED index" id="ledIndex" min="0" value="0"><button id="ledNext" aria-label="Next LED">→</button><button id="nextFlag">Next issue</button></div>
           <div class="labFields xyz"><label>X · mm<input id="pointX" type="number" step="any"></label><label>Y · mm<input id="pointY" type="number" step="any"></label><label>Z · mm<input id="pointZ" type="number" step="any"></label></div>
           <div class="labRow"><button id="moveLed">Set XYZ</button><button id="interpolate">Interpolate</button><button id="restoreLed">Reset LED</button></div>

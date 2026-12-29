@@ -480,6 +480,8 @@ function rebuild(){
   worker?.terminate();worker=null;solving=false;
   project.raw=data.raw;project.final=data.raw.slice();project.quality=data.quality;b.poses=data.poses;b.indices=data.indices;
   delete project.levelDegrees;levelScan(project);
+  // Keep unrotated measurements for Studio's Raw view, plus a leveled preview.
+  project.raw=data.raw;project.rawUnleveled=true;
   const level=project.levelDegrees?` · Leveled ${project.levelDegrees.toFixed(1)}°`:'';
   $('#lastPass').textContent=lastPass+' '+(data.status||'')+level;update();if(finished&&linked&&!received)sendResult();
  }

@@ -1928,7 +1928,7 @@ function createScanner(preview) {
   }
   for(const b of $('labTabs').children) b.onclick=safe(()=>page(b.dataset.page));
   // Set this to your own hosted guided.html to enable one-tap launch by default.
-  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=focus3';
+  const hostedScanner='https://jayrodharv.github.io/tree-scanner/guided.html?v=final4';
   const optNote=text=>setText('optStatus',text);
   let link;
   $('optStart').disabled=offline;
@@ -2006,6 +2006,7 @@ function createScanner(preview) {
     project=p;side=index=0;history=[];future=[];dirty=false;
     $('scanCount').value=p.ledCount;$('camDistance').value=p.config.distance;$('camFov').value=p.config.fov;$('rotation').value=p.config.rotation;
     for(const id of ['settle','threshold','crop','maxSpace']) $(id).value=p.options?.[id]??$(id).defaultValue;
+    prepareFinal();
     $('retryIndex').value=0;$('mapVersion').value='final';resetView();refresh();
   }
   function permit(){return !dirty||confirm('Replace this workspace? Save a project first to keep your changes.');}
@@ -2056,7 +2057,6 @@ function createScanner(preview) {
     if(c.calibration) c.calibration=lens(c.calibration);
     check([p.raw,p.final].every(v=>series(v)&&v.every(x=>x===null||validPoint(x))) && Array.isArray(p.quality)&&(!p.quality.length||series(p.quality)&&p.quality.every(q=>q&&(q.error===null||finite(q.error)))),'Invalid map data.');
     check(Array.isArray(p.views)&&p.views.length===4&&p.views.every(v=>series(v)&&v.every(d=>d===null||d.missing===true||[d.x,d.y,d.confidence].every(finite)&&d.x>=0&&d.y>=0&&d.x<c.width&&d.y<c.height&&d.confidence>=0&&d.confidence<=1)),'Invalid view data.');
-    if(p.burst && !p.stale) levelScan(p);
     return p;
   }
   function open(p) {
@@ -2370,14 +2370,33 @@ function createScanner(preview) {
       const {raw,quality}=await compute('solve',{config,views:project.views});
       check(raw.some(Boolean),'No usable intersections. Check IDs, calibration and view alignment.');
       Object.assign(project,{raw,quality,final:raw.slice(),stale:false});
-      delete project.levelDegrees;levelScan(project);dirty=true;history=[];future=[];
+      delete project.levelDegrees;delete project.finalPrepared;prepareFinal();dirty=true;history=[];future=[];
       index=0;$('mapVersion').value='final';resetView();page('review');
       note('Triangulated '+raw.filter(Boolean).length+' of '+raw.length+' LEDs. Review flagged positions before applying.');
     });
   });
 
   // Maps are arrays of immutable triples. Undo stores only the changed positions.
-  const visibleMap=()=>$('mapVersion').value==='suggested'?suggestions:project[$('mapVersion').value];
+  let measured=project.raw;
+  // Fit the axis after repairing outliers. Keep uncorrected measurements in
+  // the same frame as Final for individual resets and quality comparisons.
+  function prepareFinal(){
+    const {raw,quality,final}=project;
+    measured=raw;
+    if(project.stale||!raw.some(Boolean))return;
+    const repaired=S.suggest({raw,quality,limit:+$('maxSpace').value||200});
+    const map={raw:repaired,final:raw.concat(final)};
+    levelScan(map);
+    measured=map.final.slice(0,raw.length);
+    if(!project.finalPrepared){
+      // Guided previews are generated, not edits. Preserve older hand edits.
+      project.final=map.raw.map((p,i)=>project.rawUnleveled||same(raw[i],final[i])?p:map.final[raw.length+i]);
+      project.levelDegrees=map.levelDegrees;
+      project.finalPrepared=true;
+      delete project.rawUnleveled;
+    }
+  }
+  const visibleMap=()=>project[$('mapVersion').value];
   function commit(changes) {
     const edits=changes.filter(([i,p])=>!same(p,project.final[i])).map(([i,p])=>[i,project.final[i],p]);
     if(!edits.length){note('No changes to apply.');return;}
@@ -2398,7 +2417,7 @@ function createScanner(preview) {
     commit(map.final.map((point,i)=>[i,point]));
     note(`Leveled Final by ${map.levelDegrees.toFixed(1)}°. Undo to restore the previous coordinates.`);
   });
-  click('restoreLed',()=>commit([[index,project.raw[index]]]));
+  click('restoreLed',()=>commit([[index,measured[index]]]));
   click('interpolate',()=>{
     const a=project.final;let l=index-1,r=index+1;
     while(l>=0&&!a[l])l--;while(r<a.length&&!a[r])r++;
@@ -2421,11 +2440,12 @@ function createScanner(preview) {
       b.append(names[i],t);$('ledViews').append(b);
     });
     $('acceptOne').disabled=same(suggestions[index],project.final[index]);
-    $('restoreLed').disabled=same(project.raw[index],project.final[index]);
+    $('restoreLed').disabled=same(measured[index],project.final[index]);
     drawMap();
   }
   function review() {
-    const {raw,final,quality}=project,limit=+$('maxSpace').value||200;
+    const rawView=$('mapVersion').value==='raw';
+    const {final,quality}=project,raw=rawView?project.raw:measured,limit=+$('maxSpace').value||200;
     suggestions=S.suggest({raw,quality,limit}).map((p,i)=>same(final[i],raw[i])?p:final[i]);
     const points=visibleMap();flags=points.map((p,i)=>{
       const q=quality[i];
@@ -2435,7 +2455,11 @@ function createScanner(preview) {
     const changes=suggestions.filter((p,i)=>!same(p,final[i])).length;
     setText('qualityStats',points.filter(Boolean).length+' / '+points.length+' mapped · '+flags.filter(Boolean).length+' to review');
     const missing=final.filter(p=>!p).length;
-    setText('mapGuide',missing?`${missing} LEDs missing. Review suggestions or edit individual LEDs before applying.`:'All LEDs have positions. Preview the final map before applying it.');
+    const tilt=Number.isFinite(project.levelDegrees)?` Leveled by ${project.levelDegrees.toFixed(1)}°.`:'';
+    setText('mapGuide',rawView?'Original measurements. Preview, export and apply will use Raw.':
+      missing?`${missing} LEDs still missing after automatic repairs. Edit them or rescan.`:
+      `All LEDs have positions.${tilt} Preview before applying.`);
+    $('inspectLed').hidden=rawView;
     setText('acceptAll','Accept suggestions ('+changes+')');$('acceptAll').disabled=!changes;
     $('mapUndo').disabled=!history.length;$('mapRedo').disabled=!future.length;
     $('nextFlag').disabled=!flags.includes(true);
@@ -2468,7 +2492,7 @@ function createScanner(preview) {
     dots.sort((a,b)=>a[3]-b[3]);
     for(const [x,y,i] of dots) {
       g.beginPath();g.arc(x,y,i===index?5:pts.length>2500?1.6:3,0,Math.PI*2);
-      g.fillStyle=i===index?'#ccacff':flags[i]?'#ffaf71':!same(pts[i],project.raw[i])?'#72e4bd':'#939fb9';g.fill();
+      g.fillStyle=i===index?'#ccacff':flags[i]?'#ffaf71':pts===project.final&&!same(pts[i],measured[i])?'#72e4bd':'#939fb9';g.fill();
     }
     const active=dots.find(d=>d[2]===index);
     if(active){const [x,y]=active;g.strokeStyle='#eadbff';g.beginPath();g.arc(x,y,10,0,Math.PI*2);g.stroke();g.fillStyle='#eadbff';g.fillText('#'+index,x+12,y-7);}
@@ -2482,23 +2506,24 @@ function createScanner(preview) {
   };
   map.onpointercancel=()=>drag=null;
   map.onpointerup=e=>{
-    if(drag&&!drag.moved){let best=14,target=index;for(const [x,y,i] of dots){const d=Math.hypot(x-e.offsetX,y-e.offsetY);if(d<=best){target=i;best=d;}}if(best<14)$('inspectLed').open=true;select(target);}
+    if(drag&&!drag.moved){let best=14,target=index;for(const [x,y,i] of dots){const d=Math.hypot(x-e.offsetX,y-e.offsetY);if(d<=best){target=i;best=d;}}if(best<14&&!$('inspectLed').hidden)$('inspectLed').open=true;select(target);}
     drag=null;
   };
   map.onwheel=e=>{e.preventDefault();zoom=Math.min(25,Math.max(.2,zoom*Math.exp(-e.deltaY*.001)));drawMap();};
   function output() {
     check(!project.stale,'Recalculate the map after changing views or calibration.');
-    check(project.final.every(validPoint),'Fill missing LEDs before exporting, previewing or applying.');
-    return {leds:project.final.map(([x,y,z],id)=>({id,x,y,z}))};
+    const points=visibleMap();
+    check(points.every(validPoint),'This map has missing LEDs. Choose a complete map before exporting, previewing or applying.');
+    return {leds:points.map(([x,y,z],id)=>({id,x,y,z}))};
   }
   click('exportMap',()=>save(output(),'corrected.json'));
   click('previewMap',()=>preview(output().leds));
   click('loadMap',()=>work(async()=>open(parseMap(await request('/animation/coordinates')))));
   click('applyMap',()=>work(async()=>{
-    const data=output(),status=await request('/status');
+    const version=$('mapVersion').selectedOptions[0].textContent,data=output(),status=await request('/status');
     check(status.num_leds===data.leds.length,'LED count differs from the controller.');
     check((await request('/scan/status')).state===0,'Finish the LED test first.');
-    if(!confirm('Replace the installed map with Final? Check flagged LEDs first. The current firmware writes directly; do not disconnect during upload.'))return;
+    if(!confirm(`Replace the installed map with ${version}? Check flagged LEDs first. Do not disconnect during upload.`))return;
     if(status.coords_loaded || status.map_stored){
       const old=await request('/animation/coordinates');save(old,'coordinates-backup.json');
       if(!confirm('Confirm the backup downloaded before continuing. Upload now?'))return;
@@ -2506,8 +2531,9 @@ function createScanner(preview) {
     const body=new FormData();body.append('file',new Blob([JSON.stringify(data)],{type:'application/json'}),'coords.json');
     await request('/upload',{method:'POST',body});
     const actual=parseMap(await request('/animation/coordinates')),after=await request('/status');
-    check(after.coords_loaded&&after.coord_count===data.leds.length&&actual.raw.length===project.final.length&&actual.raw.every((p,i)=>same(p,project.final[i])),'Verification failed. Inspect the map and restore your backup if needed.');
+    check(after.coords_loaded&&after.coord_count===data.leds.length&&actual.raw.length===data.leds.length&&data.leds.every(({x,y,z},i)=>same(actual.raw[i],[x,y,z])),'Verification failed. Inspect the map and restore your backup if needed.');
     consoleView.mapChanged();fetchStatus();note('Verified '+after.coord_count+' installed LEDs.');
+    alert(`${version} coordinates applied to the tree. All ${after.coord_count} LED positions were verified.`);
   }));
   // Controller settings persist in NVS. Importing a project never writes the device.
   const hardwareFields={brightness:'bootLevel',step:'remoteStep',fps:'bootFps',autoplay:'bootInterval',scanBrightness:'scanLevel',scanMs:'testStep'};
