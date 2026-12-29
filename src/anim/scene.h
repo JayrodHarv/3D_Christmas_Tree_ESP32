@@ -361,7 +361,7 @@ template<int N> struct Renderer {
             const Track& tr=movie.tracks[i];
             if(tr.rule) {
                 auto& m=*tr.rule;auto clock=motion::clock(m,elapsed);
-                if(clock.local>m.period+m.trail) continue;
+                if(clock.local<0 || clock.local>m.period+m.trail) continue;
                 if(m.angled) scans[i]=angledScan(m,clock.cycle,points,size);
                 states[i]=pose(tr,box,clock.cycle,fmin(m.period,clock.local),scans[i]);
             } else states[i]=tr.at(t);

@@ -183,7 +183,7 @@ python scripts/coordinate_corrector.py \
 
 ### Step 2: Create Animations
 
-Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/candy_cane_swirl.json`. Press **Space** to preview it. The original `python scripts/tree_animator.py` editor remains available.
+Open `data/index.html` locally, or choose **Animator** in the updated control page (`#animator`). The first visit loads a snapshot of `corrected.json` with `animations/Candy Cane Swirl.json`. Press **Space** to preview it. The original `python scripts/tree_animator.py` editor remains available.
 
 1. Choose **New**, **Import JSON**, or a saved project in **Library**. You can also drop a project or LED map on the editor. **Import LEDs** changes the preview map only.
 2. **Add object** creates a sphere, plane, cone or spiral. Select it in **Objects** or click a lit LED. Click the same LED again to cycle through overlapping objects, highest layer first. The checkmark, viewport label and highlighted timeline row identify the selection. Drag to orbit, right-drag to pan and scroll to zoom.
@@ -199,7 +199,7 @@ Open **Animator → Library → Examples → Random Plane Scan**, select **Sweep
 - A fixed seed lets you scrub back to the same result. Select **Playback → New each start** for a different sequence on each playback in Controls or on the tree. The editor stays repeatable.
 - Preview with **Import LEDs** or **Tree LEDs**. The animation saves rules, not LED positions or frames. Each physical tree still needs its own coordinate map and sufficient firmware LED capacity.
 
-Use the web editor and matching firmware for motion projects. The older Python editor does not implement the rules. See [the example file](animations/random_plane_scan.json) and [motion format](Tree_Animation_Format_Specification.md#motion).
+Use the web editor and matching firmware for motion projects. The older Python editor does not implement the rules. See [the example file](animations/Random%20Plane%20Scan.json) and [motion format](Tree_Animation_Format_Specification.md#motion).
 
 #### Where work is saved
 
@@ -254,13 +254,15 @@ Expected output should show WiFi connection and web server startup.
 
 **Controls** groups power, transport, queue, timing, brightness and speed next to the preview. When connected these operate the tree and its approximate preview together. The preview renders locally, not from a live frame stream. Open **Setup** for coordinate uploads, camera scanning and the activity log.
 
+On a tree without a stored map, **Scan tree** opens the scanner without starting the lights. Choose **Not now** to dismiss the prompt until reload. Fixed-camera settings and photo-folder capture are in expandable sections.
+
 New scans automatically rotate the estimated trunk toward vertical without changing LED spacing. Opening an older guided scan project also levels it. For an existing coordinate map, use **Setup → Coordinates → Level tree** and review Final before applying. Undo reverses the manual correction. Sparse or ambiguous scans may be left unchanged.
 
 **Controls → Animations → Upload JSON** sends one or more files directly from your computer to the connected tree. Uploads are verified one at a time. Confirm to replace an existing name, or cancel to skip that file. Select a saved animation to play it. Offline, use Animator to edit and export files instead.
 
-PlatformIO runs `scripts/bundle_presets.py` automatically. Every `animations/*.json` project is embedded in the firmware. On boot the ESP32 installs missing projects without replacing on-tree edits. Names use the project title (otherwise the filename), with `&` converted to ` and ` and unsupported characters to underscores, limited to 32 characters. Duplicate bundled names fail the build. To change an existing installed project, upload it explicitly. Back up maps and custom animations before `uploadfs`, which replaces LittleFS.
+PlatformIO runs `scripts/bundle_presets.py` automatically. Every `animations/*.json` project is embedded in the firmware. On boot the ESP32 installs missing projects without replacing on-tree edits. Use matching Title Case filenames and project names, up to 32 characters without the extension (for example `Spinning Plane.json`). Controls and Animator convert underscores and hyphens to spaces and `&` to `And`. Duplicate bundled names fail the build. To change an existing installed project, upload it explicitly. Back up maps and custom animations before `uploadfs`, which replaces LittleFS.
 
-The eight original presets remain available under **Preset → Add below** in Animator. Older named backgrounds become editable tracks when opened. Run `python scripts/bundle_presets.py` to refresh offline presets without building firmware.
+The seven stock presets remain available under **Preset → Add below** in Animator. Older named backgrounds become editable tracks when opened. Run `python scripts/bundle_presets.py` to refresh offline presets without building firmware.
 
 Select an animation title to play it. Select the highlighted title again to restart it. **Pause** holds the current LED frame and autoplay countdown; **Resume** continues both. **Power** turns off the LEDs and preview, and starts the last selected animation from the beginning when switched back on. Previous goes back in the library. Next follows the queue. Selecting a title or skipping restarts the timer without disabling Autoplay. **Refresh** picks up saves from other devices. Stop any active LED scan before playback. Upload coordinates for keyframed objects and spatial sweeps.
 
@@ -285,7 +287,7 @@ The 17-key remote controls the same ESP32 queue as the web app, even with Wi-Fi 
 
 Holds other than assignment start at about 600 ms. Dual-purpose taps fire on release. Previous uses up to 32 recent selections, including during shuffle; Next retraces those steps before returning to the queue. Selecting a favorite resets the autoplay countdown without disabling autoplay. During LED scans and diagnostics only power is accepted; it ends the scan.
 
-Open **Setup → IR Remote** on the tree to assign saved names to numbers, clear slots, or reload assignments. **Save favorites** writes to nonvolatile storage without rebooting. A successful remote assignment briefly dims the lights. Missing names stay assigned but do not interrupt playback. The initial assignments are Random Color, Spiral, Rainbow, Twinkle, Wave, Plane, Spectrum, Solid, and unassigned.
+Open **Setup → IR Remote** on the tree to assign saved names to numbers, clear slots, or reload assignments. **Save favorites** writes to nonvolatile storage without rebooting. A successful remote assignment briefly dims the lights. Missing names stay assigned but do not interrupt playback. The initial assignments are Random Color, Spiral, Rainbow, Twinkle, Wave, Plane, Spectrum, Violet Glint, and unassigned.
 
 Codes are in `src/ir/buttons.h`. The expected 0 command is `0x19`; check the USB serial log at 115200 baud if your remote differs. Install both firmware and web assets for this feature. Back up the LED map and animations before replacing LittleFS.
 

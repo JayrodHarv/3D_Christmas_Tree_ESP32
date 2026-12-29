@@ -98,11 +98,14 @@
     <div id="menu" hidden></div>
   </main>
   <main id="controls" hidden>
+    <section id="firstScan" hidden aria-labelledby="scanWelcome">
+      <div><h2 id="scanWelcome">Scan your tree</h2>
+      <p>Map your lights to unlock 3D animations. Already have a map? Choose Setup → Open JSON.</p></div>
+      <button type="button" id="scanNow">Scan tree</button><button type="button" id="scanLater">Not now</button>
+    </section>
     <div class="deck">
       <section class="monitor" aria-label="Tree preview">
-        <div class="line">
-          <h2>Preview</h2>
-        </div>
+
         <div class="screen">
           <canvas width="560" height="520" id="miniTree" aria-label="Illustrative LED preview"></canvas>
           <button hidden id="freeze" aria-label="Enable motion in preview" title="Enable motion in preview">Enable motion</button>
@@ -187,12 +190,13 @@
         <small id="countHint"></small>
         <p>Set the maximum distance between neighboring lights on the wire. The Coordinates tab flags longer gaps for review.</p>
         <div class="configDivider"></div>
-        <h2>Scan timing &amp; rotation</h2>
+        <details><summary>Fixed-camera timing and rotation</summary>
         <div class="labFields">
           <label>Tree rotation<select id="rotation"><option value="1">Clockwise</option><option value="-1">Counterclockwise</option></select></label>
           <label>LED settle time · ms<input id="settle" type="number" min="0" max="10000" value="150"></label>
         </div>
         <small>Turn the tree 90° between views. Increase settle time if the camera still shows the previous LED.</small>
+        </details>
         <div class="labRow"><button class="labPrimary" id="goScanner">Continue to scanner →</button><button id="goReview">Review coordinates</button></div>
         <div class="configDivider"></div>
         <div class="line"><h2>Wi-Fi</h2><button id="changeWifi" disabled>Change Wi-Fi</button></div>
@@ -228,7 +232,7 @@
         <div class="labRow"><a href="guided.html" download="guided.html">Download scanner</a><button id="optStart" class="labPrimary">Start light pattern</button><button id="optStop" hidden>Stop lights</button></div>
         <p id="optStatus" role="status">Flashing colors · 5 minute limit · keep photosensitive viewers away.</p>
         <details><summary>Hosted scanner (optional)</summary><label>Trusted HTTPS page<input type="url" id="optUrl" placeholder="https://…/guided.html"></label><small>Use only your own trusted copy. Opens in another tab and returns measurements here.</small></details>
-        <hr>
+        <details id="fixedCapture"><summary>Fixed camera or photo folders</summary>
         <div class="line"><h2>Capture views</h2><small id="scanStats"></small></div>
         <div id="sides"></div>
         <div id="cameraStage">
@@ -241,6 +245,7 @@
         <p id="cameraHint"></p>
         <div class="labRow"><button id="loadFolder">Import scan folder</button><button id="loadSide">Import side</button><button id="clearSide">Clear side</button></div>
         <small>Use front / right / back / left folders with led_0000.jpg, led_0001.jpg, … in each. For one side, select numbered images. Missing numbers stay empty.</small>
+        </details>
       </section>
       <section class="labCard">
         <div class="line"><h2>Calibration</h2><small id="imageSize">No frames</small></div>
@@ -262,7 +267,7 @@
           <small id="lockInfo">Restart camera to apply camera options.</small>
         </details>
         <button id="solve" class="labPrimary">Triangulate &amp; review</button>
-        <small>Use at least two views, preferably all four. Save a project to resume later. Photos are processed locally and not included.</small>
+        <small>For fixed-camera scans, use at least two views. Photos stay on this device.</small>
       </section>
     </div>
     <div id="review" hidden>

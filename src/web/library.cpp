@@ -57,7 +57,7 @@ String version(File& file) {
 void listProjects(Request* req) {
     auto out = req->beginResponseStream("application/json");
     out->addHeader("Cache-Control", "no-store");
-    out->printf("{\"motionVersion\":2,\"fullTree\":true,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
+    out->printf("{\"motionVersion\":3,\"fullTree\":true,\"free\":%u,\"maxBytes\":%u,\"names\":[", unsigned(LittleFS.totalBytes()-LittleFS.usedBytes()), unsigned(MAX_BYTES));
     bool comma=false;
     for(const auto& name:animation_names()) {
         if(comma) out->print(',');
@@ -117,6 +117,8 @@ void finish(Request* req) {
         if (!existing) return fail(500,"Cannot check existing animation");
         rev = version(existing);
     }
+    if (rev=="new" && !animation_file::titleCase(parameter(req,"name").c_str()))
+        return fail(422,"Use Title Case with spaces, for example Spinning Plane");
     if (!rev.length() || rev != parameter(req,"rev")) return fail(409,"Name taken or file changed. Reopen or save a copy.");
     // LittleFS rename replaces the destination atomically. Never remove it first.
     if (!LittleFS.rename(STAGE,path)) return fail(507,"Tree could not commit the save");

@@ -1,10 +1,10 @@
 {
-  "name": "breathing_tree",
+  "name": "Breathing Tree",
   "duration": 6,
   "tracks": [
     {
       "obj": {
-        "shape": "cone",
+        "shape": "sphere",
         "obj_id": "Inhale and exhale"
       },
       "keyframes": [
@@ -14,15 +14,11 @@
             "pos": [
               0,
               0,
-              1.0148
+              0.0
             ],
             "params": {
-              "height": 0.02304,
-              "base_radius": 0.012,
-              "falloff": 0.00356,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.03,
+              "falloff": 0.08
             },
             "color": {
               "mode": "rgb",
@@ -42,15 +38,11 @@
             "pos": [
               0,
               0,
-              1.120887
+              0.011926
             ],
             "params": {
-              "height": 0.188192,
-              "base_radius": 0.098016,
-              "falloff": 0.007574,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.053511,
+              "falloff": 0.082044
             },
             "color": {
               "mode": "rgb",
@@ -70,15 +62,11 @@
             "pos": [
               0,
               0,
-              1.29149
+              0.046891
             ],
             "params": {
-              "height": 0.453738,
-              "base_radius": 0.236284,
-              "falloff": 0.014027,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.122442,
+              "falloff": 0.088038
             },
             "color": {
               "mode": "rgb",
@@ -98,15 +86,11 @@
             "pos": [
               0,
               0,
-              1.494063
+              0.102513
             ],
             "params": {
-              "height": 0.768575,
-              "base_radius": 0.399774,
-              "falloff": 0.021656,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.232096,
+              "falloff": 0.097574
             },
             "color": {
               "mode": "rgb",
@@ -126,15 +110,11 @@
             "pos": [
               0,
               0,
-              1.716465
+              0.175
             ],
             "params": {
-              "height": 1.11188,
-              "base_radius": 0.575847,
-              "falloff": 0.029873,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.375,
+              "falloff": 0.11
             },
             "color": {
               "mode": "rgb",
@@ -154,15 +134,11 @@
             "pos": [
               0,
               0,
-              1.955014
+              0.259413
             ],
             "params": {
-              "height": 1.473259,
-              "base_radius": 0.754726,
-              "falloff": 0.038221,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.541415,
+              "falloff": 0.124471
             },
             "color": {
               "mode": "rgb",
@@ -182,15 +158,11 @@
             "pos": [
               0,
               0,
-              2.212461
+              0.35
             ],
             "params": {
-              "height": 1.849668,
-              "base_radius": 0.927971,
-              "falloff": 0.046305,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.72,
+              "falloff": 0.14
             },
             "color": {
               "mode": "rgb",
@@ -210,15 +182,11 @@
             "pos": [
               0,
               0,
-              2.49265
+              0.440587
             ],
             "params": {
-              "height": 2.239819,
-              "base_radius": 1.088109,
-              "falloff": 0.053778,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.898585,
+              "falloff": 0.155529
             },
             "color": {
               "mode": "rgb",
@@ -238,15 +206,11 @@
             "pos": [
               0,
               0,
-              2.791735
+              0.525
             ],
             "params": {
-              "height": 2.63537,
-              "base_radius": 1.228594,
-              "falloff": 0.060334,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.065,
+              "falloff": 0.17
             },
             "color": {
               "mode": "rgb",
@@ -266,15 +230,11 @@
             "pos": [
               0,
               0,
-              3.090366
+              0.597487
             ],
             "params": {
-              "height": 3.013162,
-              "base_radius": 1.343878,
-              "falloff": 0.065714,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.207904,
+              "falloff": 0.182426
             },
             "color": {
               "mode": "rgb",
@@ -294,15 +254,11 @@
             "pos": [
               0,
               0,
-              3.35262
+              0.653109
             ],
             "params": {
-              "height": 3.334213,
-              "base_radius": 1.429504,
-              "falloff": 0.06971,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.317558,
+              "falloff": 0.191962
             },
             "color": {
               "mode": "rgb",
@@ -322,15 +278,11 @@
             "pos": [
               0,
               0,
-              3.534619
+              0.688074
             ],
             "params": {
-              "height": 3.552402,
-              "base_radius": 1.482208,
-              "falloff": 0.07217,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.386489,
+              "falloff": 0.197956
             },
             "color": {
               "mode": "rgb",
@@ -350,15 +302,11 @@
             "pos": [
               0,
               0,
-              3.6
+              0.7
             ],
             "params": {
-              "height": 3.63,
-              "base_radius": 1.5,
-              "falloff": 0.073,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.41,
+              "falloff": 0.2
             },
             "color": {
               "mode": "rgb",
@@ -378,15 +326,11 @@
             "pos": [
               0,
               0,
-              3.534619
+              0.688074
             ],
             "params": {
-              "height": 3.552402,
-              "base_radius": 1.482208,
-              "falloff": 0.07217,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.386489,
+              "falloff": 0.197956
             },
             "color": {
               "mode": "rgb",
@@ -406,15 +350,11 @@
             "pos": [
               0,
               0,
-              3.35262
+              0.653109
             ],
             "params": {
-              "height": 3.334213,
-              "base_radius": 1.429504,
-              "falloff": 0.06971,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.317558,
+              "falloff": 0.191962
             },
             "color": {
               "mode": "rgb",
@@ -434,15 +374,11 @@
             "pos": [
               0,
               0,
-              3.090366
+              0.597487
             ],
             "params": {
-              "height": 3.013162,
-              "base_radius": 1.343878,
-              "falloff": 0.065714,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.207904,
+              "falloff": 0.182426
             },
             "color": {
               "mode": "rgb",
@@ -462,15 +398,11 @@
             "pos": [
               0,
               0,
-              2.791735
+              0.525
             ],
             "params": {
-              "height": 2.63537,
-              "base_radius": 1.228594,
-              "falloff": 0.060334,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 1.065,
+              "falloff": 0.17
             },
             "color": {
               "mode": "rgb",
@@ -490,15 +422,11 @@
             "pos": [
               0,
               0,
-              2.49265
+              0.440587
             ],
             "params": {
-              "height": 2.239819,
-              "base_radius": 1.088109,
-              "falloff": 0.053778,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.898585,
+              "falloff": 0.155529
             },
             "color": {
               "mode": "rgb",
@@ -518,15 +446,11 @@
             "pos": [
               0,
               0,
-              2.212461
+              0.35
             ],
             "params": {
-              "height": 1.849668,
-              "base_radius": 0.927971,
-              "falloff": 0.046305,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.72,
+              "falloff": 0.14
             },
             "color": {
               "mode": "rgb",
@@ -546,15 +470,11 @@
             "pos": [
               0,
               0,
-              1.955014
+              0.259413
             ],
             "params": {
-              "height": 1.473259,
-              "base_radius": 0.754726,
-              "falloff": 0.038221,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.541415,
+              "falloff": 0.124471
             },
             "color": {
               "mode": "rgb",
@@ -574,15 +494,11 @@
             "pos": [
               0,
               0,
-              1.716465
+              0.175
             ],
             "params": {
-              "height": 1.11188,
-              "base_radius": 0.575847,
-              "falloff": 0.029873,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.375,
+              "falloff": 0.11
             },
             "color": {
               "mode": "rgb",
@@ -602,15 +518,11 @@
             "pos": [
               0,
               0,
-              1.494063
+              0.102513
             ],
             "params": {
-              "height": 0.768575,
-              "base_radius": 0.399774,
-              "falloff": 0.021656,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.232096,
+              "falloff": 0.097574
             },
             "color": {
               "mode": "rgb",
@@ -630,15 +542,11 @@
             "pos": [
               0,
               0,
-              1.29149
+              0.046891
             ],
             "params": {
-              "height": 0.453738,
-              "base_radius": 0.236284,
-              "falloff": 0.014027,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.122442,
+              "falloff": 0.088038
             },
             "color": {
               "mode": "rgb",
@@ -658,15 +566,11 @@
             "pos": [
               0,
               0,
-              1.120887
+              0.011926
             ],
             "params": {
-              "height": 0.188192,
-              "base_radius": 0.098016,
-              "falloff": 0.007574,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.053511,
+              "falloff": 0.082044
             },
             "color": {
               "mode": "rgb",
@@ -686,15 +590,11 @@
             "pos": [
               0,
               0,
-              1.0148
+              0.0
             ],
             "params": {
-              "height": 0.02304,
-              "base_radius": 0.012,
-              "falloff": 0.00356,
-              "dir_x": 0.0,
-              "dir_y": 0.0,
-              "dir_z": -1.0
+              "radius": 0.03,
+              "falloff": 0.08
             },
             "color": {
               "mode": "rgb",

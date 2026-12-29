@@ -1,0 +1,134 @@
+{
+  "name": "Violet Glint",
+  "duration": 12,
+  "tracks": [
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Glint 1",
+        "params": {
+          "thickness": 0.09
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            148,
+            45,
+            255
+          ]
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 614,
+        "period": 1.45,
+        "loop": "repeat",
+        "gap": 3.8,
+        "trail": 0.22,
+        "sweep": {
+          "axes": "angle",
+          "direction": "random"
+        },
+        "drivers": [],
+        "fresh": true,
+        "randomDelay": true
+      }
+    },
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Glint 2",
+        "params": {
+          "thickness": 0.09
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            100,
+            22,
+            225
+          ]
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 693,
+        "period": 1.9,
+        "loop": "repeat",
+        "gap": 4.6,
+        "trail": 0.22,
+        "sweep": {
+          "axes": "angle",
+          "direction": "random"
+        },
+        "drivers": [],
+        "fresh": true,
+        "randomDelay": true
+      }
+    },
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Glint 3",
+        "params": {
+          "thickness": 0.09
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            192,
+            83,
+            255
+          ]
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 772,
+        "period": 1.18,
+        "loop": "repeat",
+        "gap": 4.15,
+        "trail": 0.22,
+        "sweep": {
+          "axes": "angle",
+          "direction": "random"
+        },
+        "drivers": [],
+        "fresh": true,
+        "randomDelay": true
+      }
+    },
+    {
+      "obj": {
+        "shape": "plane",
+        "obj_id": "Glint 4",
+        "params": {
+          "thickness": 0.09
+        },
+        "color": {
+          "mode": "rgb",
+          "rgb": [
+            126,
+            32,
+            242
+          ]
+        }
+      },
+      "keyframes": [],
+      "motion": {
+        "seed": 851,
+        "period": 2.12,
+        "loop": "repeat",
+        "gap": 5.1,
+        "trail": 0.22,
+        "sweep": {
+          "axes": "angle",
+          "direction": "random"
+        },
+        "drivers": [],
+        "fresh": true,
+        "randomDelay": true
+      }
+    }
+  ]
+}

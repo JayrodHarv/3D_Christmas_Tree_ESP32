@@ -15,8 +15,10 @@ with sync_playwright() as pw:
             url=urlsplit(req.url)
             if url.path in ('/','/style.css','/app.js'):
                 return route.fulfill(path='data/'+(url.path[1:] or 'index.html'))
+            if url.path=='/status':
+                return route.fulfill(json=dict(num_leds=550,coords_loaded=False,map_stored=False))
             if url.path=='/animations':
-                return route.fulfill(json=dict(names=list(saved),motionVersion=2,fullTree=True,maxBytes=131072))
+                return route.fulfill(json=dict(names=list(saved),motionVersion=3,fullTree=True,maxBytes=131072))
             if url.path=='/animation':
                 args=parse_qs(url.query); name=args['name'][0]
                 if req.method=='PUT':
@@ -28,10 +30,21 @@ with sync_playwright() as pw:
             return route.fulfill(json={})
         page.route('**/*',serve)
         page.goto('http://tree.test/')
+        page.click('#scanNow')
+        page.wait_for_selector('#optStart')
+        page.click('#controlsTab')
+        page.evaluate('updateUI({num_leds:550,coords_loaded:false,map_stored:true})')
+        assert page.is_hidden('#firstScan')
+        page.evaluate('updateUI({num_leds:550,coords_loaded:true,map_stored:true})')
+        assert page.is_hidden('#firstScan')
+        page.evaluate('updateUI({num_leds:550,coords_loaded:false,map_stored:false})')
+        page.click('#scanLater')
+        page.evaluate('updateUI({num_leds:550,coords_loaded:false,map_stored:false})')
+        assert page.is_hidden('#firstScan')
         page.wait_for_selector('#uploadMovies')
         page.once('dialog',lambda d:d.dismiss())
-        page.set_input_files('#movieFiles',['animations/Rainbow.json','corrected.json','animations/plane&sphere.json'])
-        page.wait_for_selector('#savedList button[data-tree="plane and sphere"]')
+        page.set_input_files('#movieFiles',['animations/Rainbow.json','corrected.json','animations/Plane And Sphere.json'])
+        page.wait_for_selector('#savedList button[data-tree="Plane And Sphere"]')
         assert saved['Rainbow']=='original' and len(saved)==2
         assert 'corrected.json' in page.inner_text('#uploadStatus')
         page.on('dialog',lambda d:d.accept())

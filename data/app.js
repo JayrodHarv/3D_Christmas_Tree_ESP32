@@ -1,11 +1,14 @@
 // Offline examples mirror the regular JSON files installed by the tree on boot.
 // Generated from animations/*.json by scripts/bundle_presets.py.
-const stockProjects={"Spiral":{"name":"Spiral","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spiral","pos":[0,0,1],"params":{"azimuth":1,"rate":0.3,"shade":0.5},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Rainbow":{"name":"Rainbow","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Rainbow","pos":[0,0,1],"params":{"stride":7,"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Spectrum":{"name":"Spectrum","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spectrum","pos":[0,0,1],"params":{"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Twinkle":{"name":"Twinkle","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Twinkle","pos":[0,0,1],"params":{"sparkle":0.12},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Wave":{"name":"Wave","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Wave","pos":[0,0,1],"params":{"cycles":1,"travel":40},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"palette":["#ff0000","#ffa500","#ffff00","#008000","#0000ff","#800080"]}]},"Plane":{"name":"Plane","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"xyz","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}],"fresh":true}}]},"Solid":{"name":"Solid","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Solid","pos":[0,0,1],"params":{},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Random Color":{"name":"Random Color","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Random Color","pos":[0,0,1],"params":{},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"motion":{"seed":57,"fresh":true,"period":5,"loop":"repeat","gap":0,"trail":0,"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":1,"value":1,"trigger":"start"}]}}]}};
+const stockProjects={"Spiral":{"name":"Spiral","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spiral","pos":[0,0,1],"params":{"azimuth":1,"rate":0.3,"shade":0.5},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Rainbow":{"name":"Rainbow","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Rainbow","pos":[0,0,1],"params":{"stride":7,"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Spectrum":{"name":"Spectrum","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Spectrum","pos":[0,0,1],"params":{"rate":0.3},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Twinkle":{"name":"Twinkle","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Twinkle","pos":[0,0,1],"params":{"sparkle":0.12},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[]}]},"Wave":{"name":"Wave","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Wave","pos":[0,0,1],"params":{"cycles":1,"travel":40},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"palette":["#ff0000","#ffa500","#ffff00","#008000","#0000ff","#800080"]}]},"Plane":{"name":"Plane","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"xyz","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}],"fresh":true}}]},"Random Color":{"name":"Random Color","duration":5,"tracks":[{"obj":{"shape":"ambient","obj_id":"Random Color","pos":[0,0,1],"params":{},"color":{"mode":"rgb","rgb":[255,255,255]}},"keyframes":[],"motion":{"seed":57,"fresh":true,"period":5,"loop":"repeat","gap":0,"trail":0,"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":1,"value":1,"trigger":"start"}]}}]}};
 const backgrounds=Object.keys(stockProjects);
-const examples=[...backgrounds,'Candy Cane Swirl','Random Plane Scan'].sort();
+const examples=[...backgrounds,'Breathing Tree','Violet Glint','Candy Cane Swirl','Random Plane Scan'].sort();
 function example(name) {
   if(name==='Random Plane Scan') return Animator.load({"name":"Random Plane Scan","duration":5.8,"tracks":[{"obj":{"shape":"plane","obj_id":"Sweep","params":{"thickness":0.15}},"keyframes":[],"motion":{"seed":731,"period":5,"loop":"repeat","gap":0,"trail":0.8,"sweep":{"axes":"angle","direction":"random"},"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.85,"value":1,"trigger":"loop"}]}}]});
-  return name==='Candy Cane Swirl'?bundledExample():Animator.load(JSON.parse(JSON.stringify(stockProjects[name])));
+  if(name==='Candy Cane Swirl') return Animator.load({"name":"Candy Cane Swirl","duration":2.0,"tracks":[{"obj":{"obj_id":"spiral_1","shape":"spiral"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":1.9338235294117647,"tube_radius":0.3,"falloff":0.03,"phase":0.0},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}},{"time":2.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":1.9338235294117647,"tube_radius":0.3,"falloff":0.03,"phase":360},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}}]},{"obj":{"obj_id":"sphere_1","shape":"sphere"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,1.0],"params":{"radius":1.2808823529411764,"falloff":0.05},"color":{"mode":"rgb","rgb":[255,0,0],"channel":"channel1"},"visible":true,"layer":0}}]}]});
+  if(name==='Breathing Tree') return Animator.load({"name":"Breathing Tree","duration":6,"tracks":[{"obj":{"shape":"sphere","obj_id":"Inhale and exhale"},"keyframes":[{"time":0.0,"state":{"pos":[0,0,0.0],"params":{"radius":0.03,"falloff":0.08},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":0.25,"state":{"pos":[0,0,0.011926],"params":{"radius":0.053511,"falloff":0.082044},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":0.5,"state":{"pos":[0,0,0.046891],"params":{"radius":0.122442,"falloff":0.088038},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":0.75,"state":{"pos":[0,0,0.102513],"params":{"radius":0.232096,"falloff":0.097574},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":1.0,"state":{"pos":[0,0,0.175],"params":{"radius":0.375,"falloff":0.11},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":1.25,"state":{"pos":[0,0,0.259413],"params":{"radius":0.541415,"falloff":0.124471},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":1.5,"state":{"pos":[0,0,0.35],"params":{"radius":0.72,"falloff":0.14},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":1.75,"state":{"pos":[0,0,0.440587],"params":{"radius":0.898585,"falloff":0.155529},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":2.0,"state":{"pos":[0,0,0.525],"params":{"radius":1.065,"falloff":0.17},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":2.25,"state":{"pos":[0,0,0.597487],"params":{"radius":1.207904,"falloff":0.182426},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":2.5,"state":{"pos":[0,0,0.653109],"params":{"radius":1.317558,"falloff":0.191962},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":2.75,"state":{"pos":[0,0,0.688074],"params":{"radius":1.386489,"falloff":0.197956},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":3.0,"state":{"pos":[0,0,0.7],"params":{"radius":1.41,"falloff":0.2},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":3.25,"state":{"pos":[0,0,0.688074],"params":{"radius":1.386489,"falloff":0.197956},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":3.5,"state":{"pos":[0,0,0.653109],"params":{"radius":1.317558,"falloff":0.191962},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":3.75,"state":{"pos":[0,0,0.597487],"params":{"radius":1.207904,"falloff":0.182426},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":4.0,"state":{"pos":[0,0,0.525],"params":{"radius":1.065,"falloff":0.17},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":4.25,"state":{"pos":[0,0,0.440587],"params":{"radius":0.898585,"falloff":0.155529},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":4.5,"state":{"pos":[0,0,0.35],"params":{"radius":0.72,"falloff":0.14},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":4.75,"state":{"pos":[0,0,0.259413],"params":{"radius":0.541415,"falloff":0.124471},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":5.0,"state":{"pos":[0,0,0.175],"params":{"radius":0.375,"falloff":0.11},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":5.25,"state":{"pos":[0,0,0.102513],"params":{"radius":0.232096,"falloff":0.097574},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":5.5,"state":{"pos":[0,0,0.046891],"params":{"radius":0.122442,"falloff":0.088038},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":5.75,"state":{"pos":[0,0,0.011926],"params":{"radius":0.053511,"falloff":0.082044},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}},{"time":6.0,"state":{"pos":[0,0,0.0],"params":{"radius":0.03,"falloff":0.08},"color":{"mode":"rgb","rgb":[0,210,255]},"visible":true,"layer":0}}],"motion":{"seed":7521,"fresh":true,"period":6,"loop":"repeat","gap":0,"trail":0,"drivers":[{"target":"color","mode":"hsv","lo":0,"hi":360,"saturation":0.92,"value":1,"trigger":"loop"}]}}]});
+  if(name==='Violet Glint') return Animator.load({"name":"Violet Glint","duration":12,"tracks":[{"obj":{"shape":"plane","obj_id":"Glint 1","params":{"thickness":0.09},"color":{"mode":"rgb","rgb":[148,45,255]}},"keyframes":[],"motion":{"seed":614,"period":1.45,"loop":"repeat","gap":3.8,"trail":0.22,"sweep":{"axes":"angle","direction":"random"},"drivers":[],"fresh":true,"randomDelay":true}},{"obj":{"shape":"plane","obj_id":"Glint 2","params":{"thickness":0.09},"color":{"mode":"rgb","rgb":[100,22,225]}},"keyframes":[],"motion":{"seed":693,"period":1.9,"loop":"repeat","gap":4.6,"trail":0.22,"sweep":{"axes":"angle","direction":"random"},"drivers":[],"fresh":true,"randomDelay":true}},{"obj":{"shape":"plane","obj_id":"Glint 3","params":{"thickness":0.09},"color":{"mode":"rgb","rgb":[192,83,255]}},"keyframes":[],"motion":{"seed":772,"period":1.18,"loop":"repeat","gap":4.15,"trail":0.22,"sweep":{"axes":"angle","direction":"random"},"drivers":[],"fresh":true,"randomDelay":true}},{"obj":{"shape":"plane","obj_id":"Glint 4","params":{"thickness":0.09},"color":{"mode":"rgb","rgb":[126,32,242]}},"keyframes":[],"motion":{"seed":851,"period":2.12,"loop":"repeat","gap":5.1,"trail":0.22,"sweep":{"axes":"angle","direction":"random"},"drivers":[],"fresh":true,"randomDelay":true}}]});
+  return Animator.load(JSON.parse(JSON.stringify(stockProjects[name])));
 }
 
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -20,6 +23,12 @@ window.addEventListener('DOMContentLoaded', () => {
   consoleView=createConsole();
   let editor;
   const movies=createPlaybackList();
+  document.getElementById('scanLater').onclick=()=>{
+    scanDeferred=true;document.getElementById('firstScan').hidden=true;
+  };
+  document.getElementById('scanNow').onclick=()=>{
+    location.hash='setup';document.getElementById('page-acquire').click();
+  };
   const scanner=createScanner(rows=>{
     editor ??= createEditor();
     editor.importLEDs(rows,'Setup · final map');
@@ -132,7 +141,7 @@ function createConsole() {
     $('pauseMovie').textContent=paused?'Resume':'Pause';
     $('pauseMovie').classList.toggle('resume',paused);
     $('playSource').textContent=paused?'Paused':powered?'Now playing':'Power';
-    $('s-effect').textContent=animation || (powered?'LED test':'Off');
+    $('s-effect').textContent=animationTitle(animation) || (powered?'LED test':'Off');
     paintPlaying(animation);
     draw();
   }
@@ -299,8 +308,10 @@ async function fetchStatus() {
   }
 }
 
+let scanDeferred=false;
 function updateUI(data) {
   NUM_LEDS = data.num_leds;
+  document.getElementById('firstScan').hidden=offline || data.coords_loaded!==false || !!data.map_stored || scanDeferred;
   if(Number.isInteger(data.remote_revision)) document.dispatchEvent(new CustomEvent('remote-revision',{detail:data.remote_revision}));
   const wifi=document.getElementById('changeWifi');
   if(!wifi.dataset.switching && typeof data.setup_ap==='boolean') {
@@ -323,7 +334,7 @@ function showQueue(running,shuffled,seconds,next,remaining,paused=false) {
   if(interval!==document.activeElement) interval.value=seconds??30;
   document.getElementById('btn-scheduler').setAttribute('aria-pressed',String(!!running));
   document.getElementById('shuffleSaved').setAttribute('aria-pressed',String(!!shuffled));
-  setText('nextName',next||'—');
+  setText('nextName',animationTitle(next)||'—');
   document.getElementById('s-countdown').hidden=!running;
   stopCountdown();
   if(!running) return;
@@ -523,7 +534,7 @@ const Animator = (() => {
   function validateMotion(m,shape) {
     const valid=(v,l,h)=>Number.isFinite(v)&&v>=l&&v<=h;
     const require=ok=>check(ok,'Invalid motion settings for '+shape);
-    require(m && (m.fresh===undefined || typeof m.fresh==='boolean') && Number.isInteger(m.seed) && valid(m.seed,0,2147483647) && valid(m.period,.05,3600) &&
+    require(m && (m.randomDelay===undefined || typeof m.randomDelay==='boolean') && (m.fresh===undefined || typeof m.fresh==='boolean') && Number.isInteger(m.seed) && valid(m.seed,0,2147483647) && valid(m.period,.05,3600) &&
       valid(m.gap,0,3600) && valid(m.trail,0,30) && ['repeat','pingpong','once'].includes(m.loop));
     if(m.sweep!==undefined) require(m.sweep && ((shape==='plane' && m.sweep.axes==='angle') || ['x','y','z','xy','xz','yz','xyz'].includes(m.sweep.axes)) &&
       ['forward','reverse','random'].includes(m.sweep.direction));
@@ -567,7 +578,8 @@ const Animator = (() => {
   function clock(m,time) {
     const total=m.period+m.trail+m.gap;
     const cycle=m.loop==='once'?0:Math.floor(time/total+1e-7);
-    return {cycle,local:max(0,time-cycle*total)};
+    const delay=m.randomDelay?m.gap*sample(m.seed,21,cycle):0;
+    return {cycle,local:max(0,time-cycle*total)-delay};
   }
   // Uniform hemisphere; reversing the pass covers the opposite hemisphere.
   function angledScan(m,cycle,points,box) {
@@ -636,6 +648,7 @@ const Animator = (() => {
   function resolve(tr,time,points) {
     if(!tr.motion) return at(tr,time);
     const m=tr.motion,{cycle,local}=clock(m,time);
+    if(local<0) return {...at(tr,0),visible:false,cycle,after:0};
     const box=bounds(points),scan=m.sweep?.axes==='angle'?angledScan(m,cycle,points,box):null;
     const s=pose(tr,m,box,cycle,min(m.period,local),scan);
     s.cycle=cycle;s.after=max(0,local-m.period);
@@ -674,7 +687,7 @@ const Animator = (() => {
       for(const k of tr.keyframes||[]) k.state.layer=-1;
       tracks.push(tr);
     }
-    return {name:a.name??'Animation',duration:a.duration,tracks:tracks.map(({obj,keyframes=[],motion,palette},i)=>{
+    return {name:animationTitle(a.name)||'Animation',duration:a.duration,tracks:tracks.map(({obj,keyframes=[],motion,palette},i)=>{
       const {shape,obj_id=shape+'_'+i} = obj;
       check(Object.hasOwn(ranges,shape) && typeof obj_id==='string','Unknown object type or invalid name');
       check(Array.isArray(keyframes));
@@ -831,6 +844,7 @@ async function treeRequest(path,init={}) {
 }
 const animationEndpoint=name=>'/animation?name='+encodeURIComponent(name);
 async function saveAnimation(project,name,rev,catalog) {
+  if(project.tracks.some(tr=>tr.motion?.randomDelay) && !(catalog.motionVersion>=3)) throw Error('Update firmware for random timing.');
   if(project.tracks.some(tr=>tr.obj.shape==='ambient') && !catalog.fullTree) throw Error('Update the tree firmware for full-tree tracks, or save to computer.');
   if(project.tracks.some(tr=>tr.motion?.sweep?.axes==='angle') && !(catalog.motionVersion>=2)) throw Error('Update the tree firmware for random angles, or save to computer.');
   if(project.tracks.some(tr=>tr.motion) && !catalog.motionVersion) throw Error('Update the tree firmware for Motion playback, or save to computer.');
@@ -930,7 +944,7 @@ function createPlaybackList() {
     for(const name of names) {
       const button=document.createElement('button');
       button.type='button';button.dataset.tree=name;
-      button.textContent=name;
+      button.textContent=animationTitle(name)||name;
       button.onclick=()=>play(name);
       list.append(button);
     }
@@ -959,8 +973,8 @@ function createPlaybackList() {
           const data=JSON.parse(await file.text());
           const project=Animator.load(data);
           if(!project.tracks.length || project.tracks.length>32) throw Error('Expected 1–32 animation tracks');
-          const name=(data.name||file.name.replace(/\.json$/i,'')).replaceAll('&',' and ')
-            .replace(/[^a-zA-Z0-9 _-]/g,'_').trim().slice(0,32).trimEnd();
+          const name=animationTitle(data.name||file.name.replace(/\.json$/i,''));
+          if(name.length>32) throw Error('Use a title of 32 characters or fewer');
           if(!name) throw Error('Missing animation name');
           let rev='new';
           if(names.has(name)) {
@@ -990,8 +1004,9 @@ function bundledPoints(raw=false) {
   return Animator.normalize(bundled.map(([x,y,z])=>({x,y,z})));
 }
 
-function bundledExample() {
-  return Animator.load({"name":"candy_cane_swirl","duration":2.0,"tracks":[{"obj":{"obj_id":"spiral_1","shape":"spiral"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":1.9338235294117647,"tube_radius":0.3,"falloff":0.03,"phase":0.0},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}},{"time":2.0,"state":{"pos":[0.0,0.0,0.0],"params":{"radius":0.4263235294117647,"height":1.9886764705882354,"turns":2.7941176470588234,"tube_radius":0.2296470588235294,"falloff":0.03,"phase":360.0},"color":{"mode":"rgb","rgb":[255,255,255],"channel":"channel1"},"visible":true,"layer":1}}]},{"obj":{"obj_id":"sphere_1","shape":"sphere"},"keyframes":[{"time":0.0,"state":{"pos":[0.0,0.0,1.0],"params":{"radius":1.2808823529411764,"falloff":0.05},"color":{"mode":"rgb","rgb":[255,0,0],"channel":"channel1"},"visible":true,"layer":0}}]}]});
+function animationTitle(value) {
+  return String(value||'').replaceAll('&',' and ').toLowerCase().split(/[^a-z0-9]+/)
+    .filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
 }
 
 function createEditor() {
@@ -1002,7 +1017,7 @@ function createEditor() {
   // Bundled snapshots allow first use without a server or a file picker.
   const defaultPoints=bundledPoints();
   let points=defaultPoints, source='corrected.json';
-  let project=bundledExample();
+  let project=example('Candy Cane Swirl');
   let selected=0,t=0,zoom=1,playing=false,raf,last,filename='',dirty=false;
   const undo=[],redo=[];
   const track=()=>project.tracks[selected];
@@ -1025,7 +1040,7 @@ function createEditor() {
     const s=JSON.parse(data);
     project=load(s.project);selected=s.selected;t=s.t;filename=s.filename;
   }
-  note('Example: candy_cane_swirl.json · Choose New to start blank');
+  note('Candy Cane Swirl');
   window.addEventListener('beforeunload',event=>{
     if(!dirty) return;
     event.preventDefault();event.returnValue=true;
@@ -1091,8 +1106,7 @@ function createEditor() {
   };
   async function saveComputer(copyName=null) {
     const data=copyName===null?project:{...project,name:copyName};
-    const name=(copyName||filename||project.name||'animation').replace(/[\\/:*?"<>|]/g,'_');
-    const suggestedName=/\.json$/i.test(name)?name:name+'.json';
+    const suggestedName=animationTitle(data.name)+'.json';
     const text=Animator.serialize(data);
     const download=()=>{
       const a=document.createElement('a');
@@ -1123,7 +1137,7 @@ function createEditor() {
     select.options[0].disabled=true;
     for(const [kind,title,names] of [['tree','Tree',catalog?.names||[]],['example','Examples',offline?examples:['Random Plane Scan']]]) {
       const group=document.createElement('optgroup');group.label=title;
-      for(const name of [...names].sort()) group.append(new Option(name,kind+':'+name));
+      for(const name of [...names].sort()) group.append(new Option(animationTitle(name)||name,kind+':'+name));
       if(names.length) select.append(group);
     }
     select.value=active;if(select.selectedIndex<0) select.selectedIndex=0;
@@ -1177,7 +1191,7 @@ function createEditor() {
     if(!catalog) {note('Refresh the library or save to your computer.',true);return;}
 
     const updating=copyName===null && binding?.kind==='tree';
-    const name=updating?binding.name:(copyName??project.name).trim();
+    const name=updating?binding.name:animationTitle(copyName??project.name);
     if(!/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {showCopy('tree',name);return;}
     operation(async()=>{
       const data=copyName===null?project:{...project,name};
@@ -1199,7 +1213,7 @@ function createEditor() {
   $('copyName').oninput=$('destination').onchange=()=>$('copyName').setCustomValidity('');
   $('cancelCopy').onclick=()=>$('copyDialog').close();
   $('copyDialog').querySelector('form').onsubmit=e=>{
-    e.preventDefault();const name=$('copyName').value.trim();
+    e.preventDefault();const name=animationTitle($('copyName').value);
     if(!name) return;
     if($('destination').value==='tree' && !/^[a-zA-Z0-9 _-]{1,32}$/.test(name)) {
       $('copyName').setCustomValidity('Use plain letters, numbers, spaces, _ or -');
@@ -1208,7 +1222,7 @@ function createEditor() {
     $('copyDialog').close();
     if($('destination').value==='tree') storeTree(name);else saveComputer(name);
   };
-  $('title').onchange=e=>change(()=>{project.name=e.target.value;filename='';});
+  $('title').onchange=e=>change(()=>{project.name=animationTitle(e.target.value)||'New Animation';filename='';});
   for(const name of backgrounds) $('background').add(new Option(name,name));
   $('background').onchange=e=>{
     const name=e.target.value;if(!name)return;
@@ -1347,6 +1361,7 @@ function createEditor() {
     const timing=card('Timing');
     select(timing,'Loop',{repeat:'Repeat',pingpong:'Ping-pong',once:'Once'},m.loop,v=>modify(n=>n.loop=v));
     number(timing,'Length (s)',m.period,.05,3600,v=>modify(n=>n.period=v));
+    select(timing,'Start',{fixed:'On time',random:'Random within gap'},m.randomDelay?'random':'fixed',v=>modify(n=>n.randomDelay=v==='random'));
     number(timing,'Gap (s)',m.gap,0,3600,v=>modify(n=>n.gap=v));
     el(timing,'small',`One pass: ${+(m.period+m.trail+m.gap).toFixed(3)} s · independent of the timeline loop.`);
     if(tr.keyframes.some(k=>k.time>m.period)) el(timing,'small','Some keys lie beyond this object’s length.','motionHint');
@@ -1958,7 +1973,7 @@ function createScanner(preview) {
     await stopOptical();
   })());
   click('manageMap',()=>page('review'));
-  click('goScanner',()=>{settings();page('acquire');note('Test a light or import numbered photos for each view.');});
+  click('goScanner',()=>{settings();page('acquire');note('Start a burst scan, or expand fixed-camera capture for photos.');});
   click('goReview',()=>{settings();page('review');note('Select an LED or load a coordinate map.');});
   function configSummary() {
     const n=project.ledCount,locked=$('scanCount').disabled,mismatch=NUM_LEDS>0&&NUM_LEDS!==n;
@@ -2092,7 +2107,7 @@ function createScanner(preview) {
       const label=document.createElement('label'),number=document.createElement('b'),select=document.createElement('select');
       number.textContent=i+1;select.setAttribute('aria-label','Favorite '+(i+1));
       select.add(new Option('Unassigned',''));
-      for(const name of names) select.add(new Option(name,name));
+      for(const name of names) select.add(new Option(animationTitle(name)||name,name));
       if(value&&!names.includes(value)) select.add(new Option(value+' (missing)',value));
       select.value=value;select.disabled=offline;
       label.append(number,select);slots.append(label);
@@ -2341,7 +2356,7 @@ function createScanner(preview) {
   }
   click('startSide',()=>capture('side'));click('cameraTest',()=>capture('test'));click('retryLed',()=>capture('retry'));
   click('identifyLed',()=>work(async()=>{await begin();await illuminate(index);note('Identifying LED '+index+' for three seconds…');await wait(3000);note('LED test finished.');}));
-  click('revisit',()=>{page('acquire');$('retryIndex').value=index;note('Position the tree for the selected view, then enable the camera and choose Rescan LED.');});
+  click('revisit',()=>{page('acquire');$('fixedCapture').open=true;$('retryIndex').value=index;note('Position the tree for the selected view, then enable the camera and choose Rescan LED.');});
   click('solve',async()=>{
     check(!project.walk&&!project.burst,'Guided scans are reconstructed on the phone. Open Coordinates to review, or start a new fixed scan.');
     const config=settings();check(project.views.filter(v=>v.some(d=>d&&!d.missing)).length>=2,'Capture or import at least two views of the same LEDs.');

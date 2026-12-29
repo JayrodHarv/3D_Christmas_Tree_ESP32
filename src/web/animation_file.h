@@ -11,6 +11,18 @@ inline bool validName(const char* s) {
     return strspn(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-") == n;
 }
 
+// Keep legacy names readable and editable. Require Title Case for new paths.
+inline bool titleCase(const char* s) {
+    if(!validName(s)) return false;
+    bool start=true;
+    for(; *s; ++s) {
+        if(*s==' ') { if(start) return false; start=true; continue; }
+        if(!(*s>='0' && *s<='9') && !(start ? (*s>='A' && *s<='Z') : (*s>='a' && *s<='z'))) return false;
+        start=false;
+    }
+    return true;
+}
+
 // Parse the envelope and shape types without keeping every LED parameter in RAM.
 // The browser validates and normalizes every keyframe before upload.
 #ifdef ARDUINO

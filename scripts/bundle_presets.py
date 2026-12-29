@@ -1,4 +1,4 @@
-"""Pack the full tree library and the eight offline editor presets.
+"""Pack the full tree library and the seven offline editor presets.
 Run with Python from the repository root to refresh just the offline copy.
 """
 import json
@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def bundle(root, build=None):
-    names = ('Spiral', 'Rainbow', 'Spectrum', 'Twinkle', 'Wave', 'Plane', 'Solid', 'Random Color')
+    names = ('Spiral', 'Rainbow', 'Spectrum', 'Twinkle', 'Wave', 'Plane', 'Random Color')
     projects = {}
     for name in names:
         source = root / 'animations' / (name + '.json')
@@ -24,6 +24,11 @@ def bundle(root, build=None):
     start = text.index('const stockProjects=')
     end = text.index('\n', start)
     updated = text[:start] + 'const stockProjects=' + compact(projects) + ';' + text[end:]
+    for title in ('Candy Cane Swirl', 'Random Plane Scan', 'Breathing Tree', 'Violet Glint'):
+        movie = json.loads((root / 'animations' / (title + '.json')).read_text(encoding='utf8'))
+        line = f"  if(name==='{title}') return Animator.load("
+        start = updated.index(line) + len(line)
+        updated = updated[:start] + compact(movie) + updated[updated.index(');', start):]
     if updated != text:
         script.write_text(updated, encoding='utf8')
     if build:
@@ -39,7 +44,9 @@ def bundle(root, build=None):
                 continue
             movie = json.loads(path.read_text(encoding='utf8'))
             title = movie.get('name') or path.stem
-            name = re.sub('[^a-zA-Z0-9 _-]', '_', title.replace('&', ' and ')).strip()[:32].rstrip()
+            name = ' '.join(w.capitalize() for w in re.findall('[a-zA-Z0-9]+', title.replace('&', ' and ')))
+            if name != path.stem or name != title or len(name) > 32:
+                raise ValueError(f'Use matching Title Case filename and name (max 32): {path}')
             if not name or name in used:
                 raise ValueError(f'Empty or duplicate tree name {name!r}: {path}')
             used.add(name)

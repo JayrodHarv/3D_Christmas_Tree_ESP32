@@ -1,11 +1,11 @@
 {
-  "name": "spinning_plane",
-  "duration": 4.0,
+  "name": "Candy Cane Swirl",
+  "duration": 2.0,
   "tracks": [
     {
       "obj": {
-        "obj_id": "plane_0",
-        "shape": "plane"
+        "obj_id": "spiral_1",
+        "shape": "spiral"
       },
       "keyframes": [
         {
@@ -14,60 +14,56 @@
             "pos": [
               0.0,
               0.0,
-              1.0
+              0.0
             ],
             "params": {
-              "thickness": 1.5,
+              "radius": 0.4263235294117647,
+              "height": 1.9886764705882354,
+              "turns": 1.9338235294117647,
+              "tube_radius": 0.3,
               "falloff": 0.03,
-              "yaw_deg": 0.0,
-              "pitch_deg": 0.0,
-              "normal_x": 0.0,
-              "normal_y": 0.0,
-              "normal_z": 1.0
+              "phase": 0.0
             },
             "color": {
               "mode": "rgb",
               "rgb": [
                 255,
-                0,
-                0
+                255,
+                255
               ],
               "channel": "channel1"
             },
             "visible": true,
-            "layer": 1,
-            "auto_travel": false
+            "layer": 1
           }
         },
         {
-          "time": 4.0,
+          "time": 2.0,
           "state": {
             "pos": [
               0.0,
               0.0,
-              1.0
+              0.0
             ],
             "params": {
-              "thickness": 1.5,
+              "radius": 0.4263235294117647,
+              "height": 1.9886764705882354,
+              "turns": 1.9338235294117647,
+              "tube_radius": 0.3,
               "falloff": 0.03,
-              "yaw_deg": 0.0,
-              "pitch_deg": 360.0,
-              "normal_x": -2.4492935982947064e-16,
-              "normal_y": -0.0,
-              "normal_z": 1.0
+              "phase": 360
             },
             "color": {
               "mode": "rgb",
               "rgb": [
                 255,
-                0,
-                0
+                255,
+                255
               ],
               "channel": "channel1"
             },
             "visible": true,
-            "layer": 1,
-            "auto_travel": false
+            "layer": 1
           }
         }
       ]
@@ -87,21 +83,20 @@
               1.0
             ],
             "params": {
-              "radius": 1.5,
+              "radius": 1.2808823529411764,
               "falloff": 0.05
             },
             "color": {
               "mode": "rgb",
               "rgb": [
+                255,
                 0,
-                0,
-                255
+                0
               ],
               "channel": "channel1"
             },
             "visible": true,
-            "layer": 0,
-            "auto_travel": false
+            "layer": 0
           }
         }
       ]

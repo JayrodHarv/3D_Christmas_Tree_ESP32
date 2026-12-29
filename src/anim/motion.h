@@ -40,7 +40,7 @@ struct Driver {
 };
 struct Rule {
     uint32_t seed;
-    bool fresh=false,angled=false;
+    bool fresh=false,angled=false,randomDelay=false;
     double period,gap,trail;
     int loop,direction,mask=0,count;
     std::unique_ptr<Driver[]> drivers;
@@ -65,6 +65,8 @@ inline bool parse(JsonObject m,const char* shape,Rule& rule) {
     if(!m["seed"].is<int>() || m["seed"].as<int>()<0 || !number(m["period"],.05f,3600) ||
        !number(m["gap"],0,3600) || !number(m["trail"],0,30)) return false;
     if(m["fresh"].is<JsonVariant>() && !m["fresh"].is<bool>()) return false;
+    if(m["randomDelay"].is<JsonVariant>() && !m["randomDelay"].is<bool>()) return false;
+    rule.randomDelay=m["randomDelay"]|false;
     rule.fresh=m["fresh"]|false;
     rule.seed=m["seed"].as<uint32_t>();rule.period=m["period"].as<double>();
     rule.gap=m["gap"].as<double>();rule.trail=m["trail"].as<double>();
@@ -135,6 +137,8 @@ struct Clock {uint32_t cycle;double local;};
 inline Clock clock(const Rule& m,double time) {
     double total=m.period+m.trail+m.gap;
     uint32_t cycle=m.loop==2?0:uint32_t(floor(time/total+1e-7));
-    return {cycle,fmax(0.,time-cycle*total)};
+    // Shift each pass inside its own gap so random access stays deterministic.
+    double delay=m.randomDelay?m.gap*sample(m.seed,21,cycle):0.;
+    return {cycle,fmax(0.,time-cycle*total)-delay};
 }
 }

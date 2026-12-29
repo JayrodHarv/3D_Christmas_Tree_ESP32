@@ -415,6 +415,10 @@ nav a[aria-current],#studio button[aria-pressed=true] {color:#dbd4ff;background:
 #controls #savedMovies {grid-column:1/-1;padding-top:13px;display:flex;flex-direction:column;min-height:194px}
 #controls #refreshMovies {border:none;background:none;color:var(--muted);margin-right:-9px}
 #controls a {color:#c5baff}
+#firstScan {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px;border:1px solid var(--accent)}
+#firstScan div {flex:1 1 290px}
+#firstScan p {color:var(--muted);margin:5px 0 0}
+#controls #firstScan #scanNow {background:var(--accent);color:#14132a}
 #controls #uploadMovies {background:var(--accent,#c5baff);color:#14132a}
 #uploadStatus:not(:empty) {padding:10px 0;white-space:pre-line;overflow-wrap:anywhere}
 #controls #uploadStatus.error {color:#ffadb6}

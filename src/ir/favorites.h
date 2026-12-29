@@ -6,7 +6,7 @@
 namespace remote {
 struct Favorites {
     std::array<std::string,9> names{{"Random Color","Spiral","Rainbow","Twinkle","Wave",
-                                     "Plane","Spectrum","Solid",""}};
+                                     "Plane","Spectrum","Violet Glint",""}};
     std::string encode() const {
         JsonDocument doc;
         for(const auto& name:names) doc.add(name);
